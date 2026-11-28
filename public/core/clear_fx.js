@@ -15,8 +15,8 @@ const CLEAR_FX_MAX_SPARKS = 320;
 const CLEAR_FX_MAX_BANDS = 8;
 const CLEAR_FX_MAX_RINGS = 48;
 const CLEAR_FX_MAX_LINES = 8;
-const CLEAR_FX_ALT_COLORS = ['#ffffff', '#bff4ff', '#d79bff', '#ffd76a'];
-const CLEAR_FX_GLOW_RGB = ['255,255,255', '191,244,255', '215,155,255', '255,215,106']; // 白・4 段・T-Spin・PERFECT CLEAR
+const CLEAR_FX_MAX_CELLS = 48;
+const CLEAR_FX_MAX_SWEEPS = 16;
 
 // ぷよの色（1〜5。draw.js の GHOST_OUTLINE_PUYO と同じ並び）・6=おじゃま
 const CLEAR_FX_PUYO_COLORS = ['#e74c3c', '#3498db', '#9b59b6', '#2ecc71', '#f1c40f', '#c8c8d0'];
@@ -29,7 +29,7 @@ class ClearFx {
         }
         this.bands = [];
         for (let i = 0; i < CLEAR_FX_MAX_BANDS; i++) {
-            this.bands.push({ on: false, y: 0, h: 0, t: 0, life: 1, alpha: 1, color: '#fff' });
+            this.bands.push({ on: false, kind: 0, y: 0, h: 0, t: 0, life: 1, alpha: 1, color: '#fff' });
         }
         this.rings = [];
         for (let i = 0; i < CLEAR_FX_MAX_RINGS; i++) {
@@ -39,16 +39,18 @@ class ClearFx {
         for (let i = 0; i < CLEAR_FX_MAX_LINES; i++) {
             this.lines.push({ on: false, y: 0, t: 0, life: 1, color: '#fff', width: 2, delay: 0 });
         }
-        this.unders = [];    // 案 1: 盤面の背景側（ブロックの下）に描く光
-        this.ends = [];      // 案 2: 消えた段の両端
-        this.snaps = [];     // 案 3: ごく短い細線
-        for (let i = 0; i < CLEAR_FX_MAX_BANDS; i++) {
-            this.unders.push({ on: false, y: 0, h: 0, t: 0, life: 1, alpha: 1, color: '#fff' });
-            this.ends.push({ on: false, y: 0, t: 0, life: 1, len: 1, alpha: 1, color: '#fff' });
-            this.snaps.push({ on: false, y: 0, t: 0, life: 1, alpha: 1, width: 2, color: '#fff' });
+        this.cells = [];     // 案 3: マスごとに弾ける四角
+        for (let i = 0; i < CLEAR_FX_MAX_CELLS; i++) {
+            this.cells.push({ on: false, x: 0, y: 0, size: 1, t: 0, life: 1, delay: 0, color: '#fff' });
         }
-        this.glow = { on: false, t: 0, life: 1, ci: 0, str: 1 };            // 案 4: 盤面の枠の外の光（DOM の box-shadow）
-        this._glowEl = null; this._glowBase = ''; this._glowCache = new Map(); this._glowStep = -1;
+        this.sweeps = [];    // 案 1: 線（kind 0=段の細い光の線 1=走る明るい頭）
+        for (let i = 0; i < CLEAR_FX_MAX_SWEEPS; i++) {
+            this.sweeps.push({ on: false, kind: 0, y: 0, t: 0, life: 1, delay: 0, dir: 1, thick: 2, color: '#fff' });
+        }
+        this.splits = [];    // 案 4: 左右に割れて消える段
+        for (let i = 0; i < CLEAR_FX_MAX_BANDS; i++) {
+            this.splits.push({ on: false, y: 0, h: 0, t: 0, life: 1, alpha: 1, color: '#fff' });
+        }
         this.frame = { on: false, t: 0, life: 1, color: '#fff', alpha: 0.85, wide: 1 }; // 盤面の縁の光
         this._tailRaf = 0;   // 試合の後の描き足し（tail）
         this._next = 0;      // 次に使う粒（いっぱいなら古いものから上書き）
@@ -62,7 +64,7 @@ class ClearFx {
         return (v === 'off' || v === 'high') ? v : 'low';
     }
 
-    // テトの案の番号（開発用の隠し設定 currentDisplay.clearEffectStyle。0=今の版 1=UNDER 2=EDGE 3=SNAP 4=FRAME。未設定は 0）
+    // テトの案の番号（開発用の隠し設定 currentDisplay.clearEffectStyle。0=今の版 1=LINE 2=FILL 3=BLOCKS 4=SPLIT。未設定は 0）
     static style() {
         const v = window.currentDisplay && window.currentDisplay.clearEffectStyle;
         return (v === 1 || v === 2 || v === 3 || v === 4) ? v : 0;
@@ -81,41 +83,12 @@ class ClearFx {
         for (const b of this.bands) b.on = false;
         for (const r of this.rings) r.on = false;
         for (const l of this.lines) l.on = false;
-        for (const b of this.unders) b.on = false;
-        for (const b of this.ends) b.on = false;
-        for (const b of this.snaps) b.on = false;
-        this.glow.on = false;
-        this._glowApply(-1, 0);
+        for (const b of this.cells) b.on = false;
+        for (const b of this.sweeps) b.on = false;
+        for (const b of this.splits) b.on = false;
         this.frame.on = false;
         this.active = false;
         this._stopTail();
-    }
-
-    // 枠の外の光（案 4）。step 0〜15 の強さ。-1 で元に戻す。文字列は強さごとに 1 度だけ作って使い回す
-    _glowApply(step, ci, el) {
-        if (step < 0) {
-            if (this._glowEl && this._glowStep !== -1) this._glowEl.style.boxShadow = '';
-            this._glowStep = -1;
-            return;
-        }
-        if (el && el !== this._glowEl) {
-            this._glowEl = el;
-            const cs = getComputedStyle(el).boxShadow;
-            this._glowBase = (cs && cs !== 'none') ? cs + ', ' : '';
-            this._glowCache.clear();
-        }
-        if (!this._glowEl) return;
-        const key = ci * 16 + step;
-        if (key === this._glowStep) return;
-        this._glowStep = key;
-        let v = this._glowCache.get(key);
-        if (!v) {
-            const c = CLEAR_FX_GLOW_RGB[ci];
-            const a = (step + 1) / 16;
-            v = this._glowBase + '0 0 ' + Math.round(10 + 34 * a) + 'px ' + Math.round(2 + 10 * a) + 'px rgba(' + c + ',' + (0.75 * a).toFixed(2) + '), 0 0 3px 1px rgba(' + c + ',' + a.toFixed(2) + ')';
-            this._glowCache.set(key, v);
-        }
-        this._glowEl.style.boxShadow = v;
     }
 
     // 盤面のループが止まった後（試合の終わり）も、出ているエフェクトが消えるまで redraw() で描き足す
@@ -157,9 +130,10 @@ class ClearFx {
     }
 
     // 横長の光の帯（テトの消えた段）
-    band(y, h, color, alpha, life) {
+    band(y, h, color, alpha, life, kind) {
         let b = this.bands.find((x) => !x.on);
         if (!b) b = this.bands[0];
+        b.kind = kind || 0;
         b.on = true; b.y = y; b.h = h; b.color = color; b.alpha = alpha; b.t = 0; b.life = life;
         this._wake();
     }
@@ -197,25 +171,6 @@ class ClearFx {
         this.active = true;
     }
 
-    // 案 1: 盤面の背景側（グリッドの上・ブロックの下）に描く光。時間は draw() が進める
-    drawUnder(ctx, w, h) {
-        if (!this.active) return;
-        ctx.save();
-        for (const b of this.unders) {
-            if (!b.on) continue;
-            const k = Math.min(1, b.t / b.life);
-            const a = b.alpha * (1 - k) * (1 - k);
-            ctx.fillStyle = b.color;
-            const grow = 0.7 + 0.9 * k; // 段の位置から上下へふくらみながら消える
-            for (let i = 0; i < 4; i++) { // 外ほど薄い 4 層（グラデーションを作らない）
-                const hh = b.h * grow * (1 + i * 1.6);
-                ctx.globalAlpha = a * 0.34;
-                ctx.fillRect(0, b.y + (b.h - hh) / 2, w, hh);
-            }
-        }
-        ctx.restore();
-    }
-
     // 進めて描く。w・h は盤面の大きさ（縁の光用）
     draw(ctx, w, h) {
         if (!this.active) return;
@@ -225,23 +180,29 @@ class ClearFx {
         let alive = false;
 
         ctx.save();
-        // 案 1 の背景側の光は drawUnder() が描く。時間はここで進める（進めないと動いていない扱いになり描き直しが止まる）
-        for (const b of this.unders) {
-            if (!b.on) continue;
-            b.t += dt;
-            if (b.t >= b.life) { b.on = false; continue; }
-            alive = true;
-        }
         for (const b of this.bands) {
             if (!b.on) continue;
             b.t += dt;
             if (b.t >= b.life) { b.on = false; continue; }
             alive = true;
             const k = b.t / b.life;
+            ctx.fillStyle = b.color;
+            if (b.kind === 1) {
+                // 案 2 FILL: 段いっぱいを塗ったまま少し保ち、上下へにじみながら消える
+                const hold = k < 0.3 ? 1 : 1 - (k - 0.3) / 0.7;
+                const pad = b.h * 0.5 * k;
+                ctx.globalAlpha = b.alpha * 0.35 * hold;
+                ctx.fillRect(0, b.y - pad, w, b.h + pad * 2);
+                ctx.globalAlpha = b.alpha * hold;
+                ctx.fillRect(0, b.y, w, b.h);
+                ctx.globalAlpha = Math.min(1, b.alpha * 1.1) * hold * (k < 0.3 ? 1 : 0.8);
+                ctx.fillRect(0, b.y, w, 2);               // 段の上下の縁は明るく
+                ctx.fillRect(0, b.y + b.h - 2, w, 2);
+                continue;
+            }
             // 段いっぱいに光ってから、中心の細い線へ縮みながら消える
             const hh = b.h * Math.max(0.08, (1 - k) * (1 - k));
             ctx.globalAlpha = b.alpha * (1 - k * k);
-            ctx.fillStyle = b.color;
             ctx.fillRect(0, b.y + (b.h - hh) / 2, w, hh);
         }
         if (this.frame.on) {
@@ -258,48 +219,43 @@ class ClearFx {
                 ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw);
             }
         }
-        // 案 2: 消えた段の両端（盤面の左右の縁から内へ短く伸びる）
-        for (const e of this.ends) {
-            if (!e.on) continue;
-            e.t += dt;
-            if (e.t >= e.life) { e.on = false; continue; }
+        // 案 4 SPLIT: 段が中央で左右に割れて、両側へすべり出ながら細くなって消える
+        for (const sp of this.splits) {
+            if (!sp.on) continue;
+            sp.t += dt;
+            if (sp.t >= sp.life) { sp.on = false; continue; }
             alive = true;
-            const k = e.t / e.life;
-            const ext = e.len * (1 - (1 - k) * (1 - k) * (1 - k)); // 縁から内へ伸びて止まる
-            const a = e.alpha * (1 - k);
-            ctx.fillStyle = e.color;
-            for (let i = 0; i < 3; i++) { // 縁ほど濃い 3 段の階調（グラデーションを作らない）
-                const ww = ext * (1 - i * 0.3);
-                ctx.globalAlpha = a * (i === 0 ? 0.3 : 0.4);
-                ctx.fillRect(0, e.y, ww, e.h);
-                ctx.fillRect(w - ww, e.y, ww, e.h);
-            }
-            ctx.globalAlpha = a;
-            ctx.fillRect(0, e.y, 4, e.h);
-            ctx.fillRect(w - 4, e.y, 4, e.h);
+            const k = sp.t / sp.life;
+            const e = k * k;                              // 最初はゆっくり割れて、あとで加速して出ていく
+            const hh = sp.h * (1 - 0.85 * k);
+            const off = (w / 2) * e;
+            ctx.globalAlpha = sp.alpha * (1 - k * 0.6);
+            ctx.fillStyle = sp.color;
+            ctx.fillRect(-off, sp.y + (sp.h - hh) / 2, w / 2, hh);
+            ctx.fillRect(w / 2 + off, sp.y + (sp.h - hh) / 2, w / 2, hh);
         }
-        // 案 3: ごく短い細線（塗らない。段の位置に線だけ）
-        for (const sn of this.snaps) {
-            if (!sn.on) continue;
-            sn.t += dt;
-            if (sn.t >= sn.life) { sn.on = false; continue; }
+        // 案 3 BLOCKS: マスごとの四角が、中心から外へ順に膨らんで弾けて消える
+        for (const c of this.cells) {
+            if (!c.on) continue;
+            c.t += dt;
+            if (c.t >= c.delay + c.life) { c.on = false; continue; }
             alive = true;
-            const k = sn.t / sn.life;
-            ctx.globalAlpha = sn.alpha * (1 - k);
-            ctx.fillStyle = sn.color;
-            const ww = sn.width * (1 + 1.5 * k); // 線は消えながら少し太る
-            ctx.fillRect(0, sn.y - ww / 2, w, ww);
-        }
-        // 案 4: 枠の外の光
-        const gl = this.glow;
-        if (gl.on) {
-            gl.t += dt;
-            if (gl.t >= gl.life) { gl.on = false; this._glowApply(-1, 0); }
-            else {
-                alive = true;
-                const k = gl.t / gl.life;
-                this._glowApply(Math.max(0, Math.min(15, Math.round(15 * gl.str * (1 - k) * (1 - k)))), gl.ci, ctx.canvas);
+            const cx = c.x + c.size / 2, cy = c.y + c.size / 2;
+            ctx.fillStyle = c.color;
+            if (c.t < c.delay) { // 順番を待つあいだは、そろった段として薄く光らせておく
+                ctx.globalAlpha = 0.55;
+                ctx.fillRect(c.x + 1, c.y + 1, c.size - 2, c.size - 2);
+                continue;
             }
+            const k = (c.t - c.delay) / c.life;
+            const sc = k < 0.2 ? 1 + 0.35 * (k / 0.2) : 1.35 * (1 - (k - 0.2) / 0.8); // 一度ふくらんで縮む
+            const sz = Math.max(0, (c.size - 2) * sc);
+            ctx.globalAlpha = 0.9 * (1 - k * k);
+            ctx.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
+            ctx.globalAlpha = 1 - k;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(cx - sz / 2 - 1, cy - sz / 2 - 1, sz + 2, sz + 2);
         }
         ctx.globalCompositeOperation = 'lighter';
         for (const l of this.lines) {
@@ -317,6 +273,30 @@ class ClearFx {
             ctx.fillRect(w / 2 - half, l.y - l.width * 2, half * 2, l.width * 4);
             ctx.globalAlpha = a;
             ctx.fillRect(w / 2 - half, l.y - l.width / 2, half * 2, l.width);
+        }
+        // 案 1 LINE: 段の光の線と、その上を走る明るい頭
+        for (const sw of this.sweeps) {
+            if (!sw.on) continue;
+            sw.t += dt;
+            if (sw.t >= sw.delay + sw.life) { sw.on = false; continue; }
+            alive = true;
+            if (sw.t < sw.delay) continue;
+            const k = (sw.t - sw.delay) / sw.life;
+            ctx.fillStyle = sw.color;
+            if (sw.kind === 0) {
+                const a = 1 - k * k;
+                const tk = sw.thick * (1 + 0.6 * k);   // 線は消えながら少し太る
+                ctx.globalAlpha = 0.3 * a; ctx.fillRect(0, sw.y - tk * 2.5, w, tk * 5);
+                ctx.globalAlpha = a;       ctx.fillRect(0, sw.y - tk / 2, w, tk);
+            } else {
+                const e = 1 - (1 - k) * (1 - k);
+                const len = w * 0.28;
+                const x = sw.dir > 0 ? -len + (w + len) * e : w - (w + len) * e;
+                ctx.globalAlpha = 0.9 * (1 - k * 0.6);
+                ctx.fillRect(x, sw.y - sw.thick * 1.2, len, sw.thick * 2.4);
+                ctx.globalAlpha = 0.35 * (1 - k * 0.6);
+                ctx.fillRect(x - len * 0.2, sw.y - sw.thick * 3.5, len * 1.4, sw.thick * 7);
+            }
         }
         for (const o of this.rings) {
             if (!o.on) continue;
@@ -374,55 +354,55 @@ class ClearFx {
     }
 
 
-    // ─── テトの別案（開発用。currentDisplay.clearEffectStyle = 1〜4。重なっても盤面が見にくくならない方向）───
-    //   1 UNDER: ブロックの下（背景側）に光る。ブロックは隠れず、空いたマスや溝から光が見える
-    //   2 EDGE : 消えた段の両端だけが光る。HIGH は 3 段以上・T-Spin で枠も光る
-    //   3 SNAP : 約 0.1 秒の細線だけ（塗らない）。HIGH は 2 本重ね・大技で枠もまたたく
-    //   4 FRAME: 盤面の外（枠のまわり）が光る。盤面の中には描かない
+    // ─── テトの別案（開発用。currentDisplay.clearEffectStyle = 1〜4。どれも消えた段そのものに出す・粒と盤面全体の光は使わない）───
+    //   1 LINE  : 線だけ。段の中心に光の線が残り、明るい頭が左右に走る（塗らない）
+    //   2 FILL  : 段全体を塗る。塗ったまま少し保ち、上下ににじみながら消える
+    //   3 BLOCKS: マスごとの四角。中心から外へ順に、ふくらんで弾けて消える
+    //   4 SPLIT : 段が中央で左右に割れ、両側へすべり出て消える
+    //   LOW より HIGH は長く・強く（走る頭が増える・にじみが大きい・弾ける四角が大きい・継ぎ目の光）。段数・T-Spin でさらに強く
     _tetClearAlt(style, rows, lines, tSpin, pc, bs, w) {
         const high = ClearFx.level() === 'high';
         const tspin = tSpin === 'tspin', mini = tSpin === 'mini';
         const big = lines >= 4 || tspin;
-        const ci = pc ? 3 : (tspin || mini ? 2 : (lines >= 4 ? 1 : 0));
-        const color = CLEAR_FX_ALT_COLORS[ci];
-        const str = Math.min(1, 0.4 + 0.15 * lines + (tspin ? 0.15 : 0) + (high ? 0.1 : 0)); // 0〜1 の強さ
-        if (style === 1) {
-            for (const r of rows) {
-                const b = this._put(this.unders);
-                b.on = true; b.y = r.y * bs; b.h = bs; b.color = color; b.t = 0;
-                b.life = (high ? 420 : 300) + 50 * lines; b.alpha = Math.min(1, str * (high ? 1.15 : 0.9));
+        const color = tspin ? '#d79bff' : (mini ? '#c9a4ff' : (lines >= 4 ? '#bff4ff' : '#ffffff'));
+        const alpha = Math.min(0.95, 0.45 + 0.12 * lines + (tspin ? 0.15 : 0));
+        const life = 220 + 40 * lines + (tspin ? 60 : 0);
+        const cols = Math.round(w / bs);
+        for (const r of rows) {
+            const y = r.y * bs;
+            if (style === 1) {
+                const sw = this._put(this.sweeps);
+                sw.on = true; sw.kind = 0; sw.y = y + bs / 2; sw.t = 0; sw.delay = 0; sw.life = life + 150; sw.color = color;
+                sw.thick = Math.max(3, bs * (big ? 0.2 : 0.14));
+                for (let d = -1; d <= 1; d += 2) {
+                    if (!high && d > 0) break; // LOW は片側から 1 本・HIGH は両側から
+                    const h = this._put(this.sweeps);
+                    h.on = true; h.kind = 1; h.y = y + bs / 2; h.t = 0; h.delay = 0; h.life = 260 + 30 * lines; h.dir = d; h.color = color;
+                    h.thick = Math.max(2, bs * (big ? 0.12 : 0.08));
+                }
+            } else if (style === 2) {
+                this.band(y, bs, color, Math.min(0.95, alpha + 0.05), life + (high ? 180 : 80), 1);
+                if (high) this.line(y + bs / 2, color, 300 + 40 * lines, Math.max(2, bs * (big ? 0.16 : 0.1)), life * 0.35);
+            } else if (style === 3) {
+                const mid = (cols - 1) / 2;
+                for (let c = 0; c < cols; c++) {
+                    const q = this._put(this.cells);
+                    q.on = true; q.x = c * bs; q.y = y; q.size = bs; q.color = color; q.t = 0;
+                    q.delay = Math.abs(c - mid) * (high ? 26 : 18);          // 中心から外へ
+                    q.life = (high ? 300 : 220) + 25 * lines + (tspin ? 40 : 0);
+                }
+            } else {
+                const sp = this._put(this.splits);
+                sp.on = true; sp.y = y; sp.h = bs; sp.color = color; sp.t = 0; sp.alpha = alpha;
+                sp.life = life + (high ? 120 : 20);
+                if (high) { // 継ぎ目に走る光の線（案 0 の HIGH と同じ線）
+                    this.line(y + bs / 2, color, 260 + 40 * lines, Math.max(2, bs * (big ? 0.16 : 0.1)), 0);
+                }
             }
-            if (pc) this.edge('#ffd76a', high ? 700 : 450, 0.85, 1);
-        } else if (style === 2) {
-            for (const r of rows) {
-                const e = this._put(this.ends);
-                e.on = true; e.y = r.y * bs; e.h = bs; e.color = color; e.t = 0;
-                e.life = (high ? 380 : 260) + 30 * lines; e.alpha = Math.min(1, 0.55 + 0.1 * lines);
-                e.len = bs * (high ? 1.4 + 0.5 * lines : 0.8 + 0.2 * lines) * (tspin ? 1.2 : 1);
-            }
-            if (pc || (big && high) || (lines >= 3 && high)) this.edge(color, pc ? 800 : 320, pc ? 0.9 : 0.55, 0.6);
-            else if (big) this.edge(color, 220, 0.4, 0.4);
-        } else if (style === 3) {
-            for (const r of rows) {
-                const y = r.y * bs + bs / 2;
-                this._snap(y, color, high ? 170 : 110, Math.min(1, 0.6 + 0.1 * lines), 2);
-                if (high) this._snap(y, color, 260, 0.35, 5);
-            }
-            if (pc) this.edge('#ffd76a', 500, 0.8, 0.5);
-            else if (high && big) this.edge(color, 160, 0.45, 0.35);
-        } else {
-            const g = this.glow;
-            g.on = true; g.ci = ci; g.t = 0;
-            g.life = (high ? 520 : 340) + 60 * lines + (pc ? 300 : 0);
-            g.str = Math.min(1, str * (high ? 1 : 0.75) + (pc ? 0.3 : 0));
-            this._wake();
         }
+        // PERFECT CLEAR: 盤面の縁が金色に光る（案 0 と同じ。盤面全体は光らせない）
+        if (pc) this.edge('#ffd76a', high ? 900 : 600, high ? 0.85 : 0.6, 1);
         this._wake();
-    }
-
-    _snap(y, color, life, alpha, width) {
-        const sn = this._put(this.snaps);
-        sn.on = true; sn.y = y; sn.color = color; sn.t = 0; sn.life = life; sn.alpha = alpha; sn.width = width;
     }
 
     // ─── ぷよ: 消えたぷよ（cells: [{ x, y, color }] を px で）。chain で強さを変える ───
