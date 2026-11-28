@@ -47,11 +47,9 @@ class ClearFx {
             this.ends.push({ on: false, y: 0, t: 0, life: 1, len: 1, alpha: 1, color: '#fff' });
             this.snaps.push({ on: false, y: 0, t: 0, life: 1, alpha: 1, width: 2, color: '#fff' });
         }
-        this.uflash = { on: false, t: 0, life: 1, alpha: 0, color: '#fff' }; // 案 1: 背景側の盤面全体の光
         this.glow = { on: false, t: 0, life: 1, ci: 0, str: 1 };            // 案 4: 盤面の枠の外の光（DOM の box-shadow）
         this._glowEl = null; this._glowBase = ''; this._glowCache = new Map(); this._glowStep = -1;
         this.frame = { on: false, t: 0, life: 1, color: '#fff', alpha: 0.85, wide: 1 }; // 盤面の縁の光
-        this.screen = { on: false, t: 0, life: 1, alpha: 0, color: '#fff' };
         this._tailRaf = 0;   // 試合の後の描き足し（tail）
         this._next = 0;      // 次に使う粒（いっぱいなら古いものから上書き）
         this._last = 0;      // 前に描いた実時刻
@@ -86,11 +84,9 @@ class ClearFx {
         for (const b of this.unders) b.on = false;
         for (const b of this.ends) b.on = false;
         for (const b of this.snaps) b.on = false;
-        this.uflash.on = false;
         this.glow.on = false;
         this._glowApply(-1, 0);
         this.frame.on = false;
-        this.screen.on = false;
         this.active = false;
         this._stopTail();
     }
@@ -191,15 +187,6 @@ class ClearFx {
         this._wake();
     }
 
-    // 盤面全体のフラッシュ（強いものほど上書き）
-    flash(color, alpha, life) {
-        const f = this.screen;
-        const now = f.on ? f.alpha * (1 - f.t / f.life) : 0;
-        if (alpha < now) return;
-        f.on = true; f.color = color; f.alpha = alpha; f.t = 0; f.life = life;
-        this._wake();
-    }
-
     _put(arr, o) { // 空きの入れ物を取る（いっぱいなら先頭を上書き）
         for (let i = 0; i < arr.length; i++) if (!arr[i].on) return arr[i];
         return arr[0];
@@ -214,12 +201,6 @@ class ClearFx {
     drawUnder(ctx, w, h) {
         if (!this.active) return;
         ctx.save();
-        const f = this.uflash;
-        if (f.on) {
-            ctx.globalAlpha = f.alpha * (1 - f.t / f.life);
-            ctx.fillStyle = f.color;
-            ctx.fillRect(0, 0, w, h);
-        }
         for (const b of this.unders) {
             if (!b.on) continue;
             const k = Math.min(1, b.t / b.life);
@@ -235,7 +216,7 @@ class ClearFx {
         ctx.restore();
     }
 
-    // 進めて描く。w・h は盤面の大きさ（フラッシュ用）
+    // 進めて描く。w・h は盤面の大きさ（縁の光用）
     draw(ctx, w, h) {
         if (!this.active) return;
         const now = performance.now();
@@ -244,16 +225,12 @@ class ClearFx {
         let alive = false;
 
         ctx.save();
-        const f = this.screen;
-        if (f.on) {
-            f.t += dt;
-            if (f.t >= f.life) f.on = false;
-            else {
-                alive = true;
-                ctx.globalAlpha = f.alpha * (1 - f.t / f.life);
-                ctx.fillStyle = f.color;
-                ctx.fillRect(0, 0, w, h);
-            }
+        // 案 1 の背景側の光は drawUnder() が描く。時間はここで進める（進めないと動いていない扱いになり描き直しが止まる）
+        for (const b of this.unders) {
+            if (!b.on) continue;
+            b.t += dt;
+            if (b.t >= b.life) { b.on = false; continue; }
+            alive = true;
         }
         for (const b of this.bands) {
             if (!b.on) continue;
@@ -375,7 +352,7 @@ class ClearFx {
 
     // ─── テト: そろった段（rows: [{ y, types: [種類×10] }]）。lines・tSpin・pc で強さと色を変える（粒は使わない）───
     //   LOW : 段が光って細い線に縮む
-    //   HIGH: ＋段の中心から左右へ光の線が走る・4 段 / T-Spin は盤面が軽く光る・PERFECT CLEAR は縁も光る
+    //   HIGH: ＋段の中心から左右へ光の線が走る。PERFECT CLEAR は縁が光る（盤面全体を光らせる演出はしない）
     tetClear(rows, lines, tSpin, pc, bs, w) {
         const style = ClearFx.style();
         if (style !== 0) { this._tetClearAlt(style, rows, lines, tSpin, pc, bs, w); return; }
@@ -392,13 +369,8 @@ class ClearFx {
                 this.line(r.y * bs + bs / 2, color, 300 + 40 * lines, Math.max(2, bs * (lines >= 4 || tspin ? 0.16 : 0.1)), life * 0.35);
             }
         }
-        if (pc) {
-            // PERFECT CLEAR: 金色のフラッシュ（HIGH は縁も光る）
-            this.flash('#ffd76a', high ? 0.4 : 0.22, high ? 650 : 420);
-            if (high) this.edge('#ffd76a', 900);
-        } else if (high && (lines >= 4 || tspin)) {
-            this.flash(tspin ? '#c471f5' : '#9be8ff', 0.14, 300);
-        }
+        // PERFECT CLEAR: 盤面の縁が金色に光る（盤面全体は光らせない＝見にくくなるため）
+        if (pc) this.edge('#ffd76a', high ? 900 : 600, high ? 0.85 : 0.6, 1);
     }
 
 
@@ -419,10 +391,6 @@ class ClearFx {
                 const b = this._put(this.unders);
                 b.on = true; b.y = r.y * bs; b.h = bs; b.color = color; b.t = 0;
                 b.life = (high ? 420 : 300) + 50 * lines; b.alpha = Math.min(1, str * (high ? 1.15 : 0.9));
-            }
-            if (high && (big || pc)) {
-                const f = this.uflash;
-                f.on = true; f.color = pc ? '#ffd76a' : color; f.alpha = pc ? 0.32 : 0.2; f.t = 0; f.life = pc ? 700 : 380;
             }
             if (pc) this.edge('#ffd76a', high ? 700 : 450, 0.85, 1);
         } else if (style === 2) {
@@ -470,6 +438,5 @@ class ClearFx {
                 cs * (high ? 6 + boost * 0.4 : 4.5), high ? 520 : 400, cs * (ojama ? 0.14 : 0.2), cs * 12);
             if (!ojama) this.ring(cx, cy, cs * 0.2, cs * (high ? 0.85 + boost * 0.03 : 0.65), c, high ? 360 : 260, high ? 4 : 3);
         }
-        if (high && chain >= 4) this.flash('#ffffff', Math.min(0.28, 0.08 + 0.025 * chain), 300);
     }
 }
