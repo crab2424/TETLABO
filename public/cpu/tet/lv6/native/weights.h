@@ -27,4 +27,5 @@ struct EvalWeights {
     int tSlotTst;            // ★Phase3追加[36]：T-slot先読みチェーンで TST(3ライン)スロットを発見した時の加点（CC tslot[3]相当）
     int tSlotReadyFin;       // ★追加[37]：fin スロットの建設途中(0ライン)加点。tSlotReady[18](sky/TSD用)から分離
     int tSlotReadyTst;       // ★追加[38]：tst_twist スロットの建設途中(0ライン)加点。tSlotReady[18]から分離（TST能動化用に独立チューニング）
+    int holeWellMask;        // [39] 4-LINES 用の穴の除外（eval.cpp）。0=旧（井戸の底から下 4 段を全列で除外）1=除外しない 2=井戸の中の 4 段（I で消える段）を全列で除外
 };

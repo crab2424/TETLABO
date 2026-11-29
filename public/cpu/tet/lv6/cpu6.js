@@ -9,7 +9,7 @@ window.CPU6 = class {
     // ★ 思考用 worker の URL（CpuWorkerPool が使い回す。ロード画面の prewarm もこれを見る）。
     //   wasm を再ビルドしたらここの ?v= を上げること。
     static WORKER_URLS = [
-        'cpu/tet/lv6/wasm/cpu_worker6.js?v=29',
+        'cpu/tet/lv6/wasm/cpu_worker6.js?v=30',
     ];
     constructor(gameInstance) {
         this.game = gameInstance;
@@ -76,6 +76,8 @@ window.CPU6 = class {
 
             tSlotReadyFin: 10,      // ★追加[37]：fin スロットの建設途中(0ライン)加点。tSlotReady[18](sky/TSD用)から分離（初期値は従来同値）
             tSlotReadyTst: 6000,     // ★追加[38]：tst_twist スロットの建設途中(0ライン)加点。TST能動化のため tSlotReady より高めに設定（暫定/要チューニング）
+
+            holeWellMask: 1,        // [39] 4-LINES 用の穴の除外（native/eval.cpp）。0=旧 1=除外しない 2=井戸の中の 4 段。2026-11-29 A/B で 1 を採用（対旧 0.542）
 
             P1_WEIGHT: 1.0,
         };
@@ -844,7 +846,8 @@ window.CPU6 = class {
             this.weights.b2bHold,               // ★追加 [35]
             this.weights.tSlotTst,              // ★Phase3追加 [36]
             this.weights.tSlotReadyFin,         // ★追加 [37]
-            this.weights.tSlotReadyTst          // ★追加 [38]
+            this.weights.tSlotReadyTst,         // ★追加 [38]
+            this.weights.holeWellMask           // [39]
         ]);
 
         const currentRen = this.game.ren || 0;
@@ -927,16 +930,17 @@ window.CPU6 = class {
             this.weights.b2bHold,               // ★追加 [35]
             this.weights.tSlotTst,              // ★Phase3追加 [36]
             this.weights.tSlotReadyFin,         // ★追加 [37]
-            this.weights.tSlotReadyTst          // ★追加 [38]
+            this.weights.tSlotReadyTst,         // ★追加 [38]
+            this.weights.holeWellMask           // [39]
         ]);
-        // §22: ZONE の発動中は [39..] に終了時の火力表（7777・段数の数・表。cpu_zone.js zoneTable）
+        // §22: ZONE の発動中は [40..] に終了時の火力表（7777・段数の数・表。cpu_zone.js zoneTable）
         const zt = window.CpuZone ? CpuZone.zoneTable(this.game) : null;
         if (zt) {
-            const wa = new Int32Array(41 + zt.length);
+            const wa = new Int32Array(42 + zt.length);
             wa.set(weightsArray, 0);
-            wa[39] = 7777;
-            wa[40] = zt.length;
-            wa.set(zt, 41);
+            wa[40] = 7777;
+            wa[41] = zt.length;
+            wa.set(zt, 42);
             weightsArray = wa;
         }
 

@@ -32,14 +32,14 @@ self.Module = {
     //   ★v=24: 先行回転・先行ホールド・ZONE の火力表と終え方（設計 §22）
     //   ★v=25: §22 の直し（出現位置をふさいで終えるのは時間切れより 2 手以上早いときだけ・終了時の火力の相殺込みで安全を見る）
     //   ★v=28: DAMAGE ON CLEAR が OFF の試合で、着弾の選び直しが消す手を安全と読む（garbageFlags。2026-11-26）
-    locateFile: function(path) { return path + '?v=28'; },
+    locateFile: function(path) { return path + '?v=30'; },
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' });
     }
 };
 
-importScripts('cpu_wasm6.js?v=29');  // ★ 2026-11-26 searchBestMoveWasm の最後に garbageFlags（DAMAGE ON CLEAR）
+importScripts('cpu_wasm6.js?v=30');  // ★ 2026-11-29 重み [39] holeWellMask 追加（ZONE 表は [40..]）／2026-11-26 searchBestMoveWasm の最後に garbageFlags（DAMAGE ON CLEAR）
 // （前回 v=27）  // ★ 2026-11-23 VS 設定の HOLD なし（canHold=0・holdType=-1）で先行ホールドも読まない（v2.6.2 A）
 // （前回）★再ビルドのキャッシュバスト（getAllPlacements世代スタンプ化, v=15）
 
@@ -93,7 +93,7 @@ self.onmessage = function(e) {
     if (boardPtr === null) {
         boardPtr   = Module._my_malloc(250); // ★修正: Y=-5〜19に対応するため 200 -> 250 に拡張
         // ★修正: 重み要素数 39（[37]tSlotReadyFin/[38]tSlotReadyTst 追加）に対応
-        // §22: ZONE の発動中は [39..] に終了時の火力表が続く（7777・段数の数・表）。余裕を持って 96 個
+        // §22: ZONE の発動中は [40..] に終了時の火力表が続く（7777・段数の数・表。[39] は holeWellMask）。余裕を持って 96 個
         weightsPtr = Module._my_malloc(4 * WEIGHTS_CAP);
         resultPtr  = Module._my_malloc(4 * OUT_LEN);
     }

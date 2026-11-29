@@ -81,6 +81,7 @@ const int TET_LV6_WEIGHTS[TET_W_LEN6] = {
     2000, 750, 150, 256, 2560, -60, -100,       // tSlotTsd tSlotReady tSlotTss tssClear tsdClear tsdHolePenalty pureHole
     20, 496, -200, -100, -300, 100, -400,       // comboBonus btbKeep renCutPenalty tsmMiniPenalty tMinoNoClearPenalty tsdSetup tsdSetupOver
     72, -36, 100, 6000, 150, 8000, 10, 6000,    // slopeBonus slopePenalty centerDip tstClear b2bHold tSlotTst tSlotReadyFin tSlotReadyTst
+    1,                                          // holeWellMask
 };
 
 // 強化版 lv6（2026-10-26 時点の cpu6.js の this.weights。凍結）

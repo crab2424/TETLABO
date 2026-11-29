@@ -45,9 +45,13 @@ static std::once_flag g_precalc6Once;
 void cpuSearchLv6(const uint8_t board[250], int cur, int hold, const int next[8], int canHold,
                   const int* weights, int ren, int b2b, int incoming, int out[TET_OUT_LEN]) {
     std::call_once(g_precalc6Once, []() { tetcpu6::ensurePrecalc(); });
+    // 本番は outResult を 48 個書く（[43..47] は §22 の先行回転・ZONE）。シミュの形式（43 個）に合わせて先頭だけ写す
+    int full[48];
     tetcpu6::tetcpu6_searchBestMoveWasm(const_cast<uint8_t*>(board), cur, hold, next[0], next[1], next[2], next[3],
-                                        next[4], next[5], next[6], next[7], canHold, const_cast<int*>(weights), out,
-                                        ren, b2b, incoming);
+                                        next[4], next[5], next[6], next[7], canHold, const_cast<int*>(weights), full,
+                                        ren, b2b, incoming,
+                                        0, 0, 0, 0, 0); // ZONE なし・ふつうの出現位置・garbageFlags 0（本番の後から足した引数）
+    std::memcpy(out, full, sizeof(int) * TET_OUT_LEN);
 }
 
 long long lv6NodeCount() { return 0; }   // main の版は数えない

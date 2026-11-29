@@ -87,7 +87,7 @@ static const int ZONE_END_SAVE_MOVES = ZONE_END_SAVE_DEF;    // §22: 出現位�
 #define ZONE_ATK_W_DEF 400
 #endif
 static const int ZONE_ATK_W = ZONE_ATK_W_DEF; // 火力 1 段あたりの点（300/400/600/1000 を測って 400。§22）
-static const int ZONE_TABLE_MAGIC = 7777;     // weightsArray[39] がこれなら [40] に段数の数、[41..] に火力表
+static const int ZONE_TABLE_MAGIC = 7777;     // weightsArray[40] がこれなら [41] に段数の数、[42..] に火力表（[39] は holeWellMask）
 static int  g_zoneTableN = 0;
 static int  g_zoneTable[48];
 #ifndef ZONE_GOAL_DEF
@@ -255,7 +255,7 @@ static void dedupBeam(std::vector<SearchState>& v) {
     v.resize(out);
 }
 
-// weightsArray[37] を EvalWeights へ展開する。メンバ順は weightsArray のインデックスと一致。
+// weightsArray[0..39] を EvalWeights へ展開する。メンバ順は weightsArray のインデックスと一致。
 static inline EvalWeights unpackWeights(const int* weightsArray) {
     return EvalWeights {
         weightsArray[0], weightsArray[1], weightsArray[2], weightsArray[3], weightsArray[4],
@@ -270,7 +270,8 @@ static inline EvalWeights unpackWeights(const int* weightsArray) {
         weightsArray[35], // b2bHold ★追加[35]
         weightsArray[36], // tSlotTst ★Phase3追加[36]
         weightsArray[37], // tSlotReadyFin ★追加[37]
-        weightsArray[38]  // tSlotReadyTst ★追加[38]
+        weightsArray[38], // tSlotReadyTst ★追加[38]
+        weightsArray[39]  // holeWellMask [39]
     };
 }
 
@@ -363,10 +364,10 @@ void searchBestMoveWasm(
     EvalWeights w = unpackWeights(weightsArray);
     // §22: ZONE の終了時の火力表（段数 0..N-1 の合計火力。発動中だけ JS が付ける）
     g_zoneTableN = 0;
-    if (boardData[0] >= 100 && weightsArray[39] == ZONE_TABLE_MAGIC) {
-        int n = weightsArray[40];
+    if (boardData[0] >= 100 && weightsArray[40] == ZONE_TABLE_MAGIC) {
+        int n = weightsArray[41];
         if (n > 48) n = 48;
-        for (int i = 0; i < n; i++) g_zoneTable[i] = weightsArray[41 + i];
+        for (int i = 0; i < n; i++) g_zoneTable[i] = weightsArray[42 + i];
         g_zoneTableN = n > 0 ? n : 0;
     }
 
