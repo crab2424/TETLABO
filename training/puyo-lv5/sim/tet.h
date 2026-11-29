@@ -104,6 +104,8 @@ void cpuSearchLv6n(const uint8_t board[250], const int* queue, int nQueue, int h
 void cpuSearchLv6n2(const uint8_t board[250], const int* queue, int nQueue, int hold, int bagAfter, int b2b, int ren,
                     int incoming, const int* weights, int nWeights, int width, int depth, int thinkMs, const int* ctx,
                     int ctxLen, int* out, int outLen);
+// ctx の「相手」の盤面で estimate_threat だけを回す（形勢判断の学習データ用。sim/eval_trace.cpp）。out は 160 個
+void cpuThreatLv7(const int* ctx, int ctxLen, int threatWidth, int threatMs, int renWidth, int renMs, int* out160);
 constexpr int TET_LV7_CTX_MAX = 19 + 4 * 16 + 250;   // lv7_wasm.cpp parse_ctx の並び（予告は 16 件まで）
 constexpr int TET_LV7_OUT_LEN = 176;   // [160..175] は D0 の記録（lv7-dodge-design.md。本番の worker は 160 なので計算しない）
 const int* lv6nDefaultWeights();

@@ -70,6 +70,24 @@ void cpuSearchLv6n2(const uint8_t board[250], const int* queue, int nQueue, int 
                                 depth, thinkMs, ctx, ctxLen, out, outLen);
 }
 
+// 形勢判断の学習データ用（eval_trace.cpp）：ctx の「相手」の盤面で LV7 の相手火力の見積もり（estimate_threat）だけを回す。
+//   重みは既定に [64] threat_width・[65] threat_ms・[66] ren_width・[72] ren_ms を入れる。out は 160 個（[96..147] に結果）
+//   設計 source_assets/memory/mode/eval_vs/eval-vs-design.md §4.2
+void cpuThreatLv7(const int* ctx, int ctxLen, int threatWidth, int threatMs, int renWidth, int renMs, int* out160) {
+    using namespace tetlv6n;
+    for (int i = 0; i < 160; i++) out160[i] = 0;
+    Ctx c = parse_ctx(ctx, ctxLen);
+    if (!c.has_opp) return;
+    int w[eval::WEIGHT_LEN];
+    for (int i = 0; i < eval::WEIGHT_LEN; i++) w[i] = eval::DEFAULT_WEIGHTS[i];
+    w[64] = threatWidth; w[65] = threatMs; w[66] = renWidth; w[72] = renMs;
+    const eval::Weight wt = eval::from_array(w, eval::WEIGHT_LEN);
+    beam::g_no_hold = false;
+    move::g_zone_rules = false;
+    const double start = beam::now_ms();
+    estimate_threat(c, wt, start, start + 1000, out160);
+}
+
 const int* lv6nDefaultWeights() { return tetlv6n::eval::DEFAULT_WEIGHTS; }
 int lv6nWeightsLen() { return tetlv6n::eval::WEIGHT_LEN; }
 
