@@ -186,6 +186,53 @@ def run(kind: str, report: list[str]) -> None:
     if d is None or len(d) == 0:
         report.append(f"## {kind}\n\nデータなし\n")
         return
+    report_run(kind, d, report)
+    report_mix(kind, d, report)
+
+
+def hazard_design(kind: str, d: pd.DataFrame, X: np.ndarray) -> np.ndarray:
+    """「決着まで 10 秒を切っているか」を当てる入力。対称な組は向きのない量（両者の小さい方・大きい方・差の絶対値）。"""
+    if kind == "tvp":
+        return X
+    side = tet_side if kind == "tvt" else (lambda dd, p: puyo_side(dd, p, False))
+    ga, gb = side(d, "a_"), side(d, "b_")
+    return np.stack([np.minimum(ga[k], gb[k]) for k in ga] + [np.maximum(ga[k], gb[k]) for k in ga] +
+                    [np.abs(X[:, j]) for j in range(X.shape[1])], 1)
+
+
+def report_mix(kind: str, d: pd.DataFrame, report: list[str]) -> None:
+    """mix：p = h・p_near + (1−h)・p_far。h＝決着まで 10 秒を切っている確率、p_near／p_far は
+    それぞれ 10 秒未満／以上の局面だけで当てはめた base。shrink は p_far を定数に置き換えたもの。
+    h は向きのない量だけなので、対称な組の 1−p の性質は保つ。"""
+    y = (d["winner"].to_numpy() == 0).astype(np.float64)
+    te = d["seed"].to_numpy() % 5 == 0
+    tr = ~te
+    near = (d["end_ms"] - d["t"]).to_numpy() < HORIZON_MS
+    X, names, ic = design(kind, d, "base")
+    H = hazard_design(kind, d, X)
+    wh, muh, sdh = fit_logit(H[tr], near[tr].astype(np.float64), True)
+    h = predict(wh, muh, sdh, H, True)
+    wn, mun, sdn = fit_logit(X[tr & near], y[tr & near], ic)
+    wf, muf, sdf = fit_logit(X[tr & ~near], y[tr & ~near], ic)
+    pn, pf = predict(wn, mun, sdn, X, ic), predict(wf, muf, sdf, X, ic)
+    c = y[tr & ~near].mean() if ic else 0.5
+    hz = metrics(h[te], near[te].astype(np.float64))
+    report.append(f"\n決着が近いかの当て（h・検証）：Brier {hz['brier']}・logloss {hz['logloss']}・"
+                  f"実際に 10 秒未満の割合 {near[te].mean():.3f}\n")
+    report.append("| 混ぜ方 | 全体 Brier | logloss | ECE | 10秒以上前 Brier | logloss | ECE | 10秒未満 Brier |")
+    report.append("|---|---|---|---|---|---|---|---|")
+    for tag, p in (("mix", h * pn + (1 - h) * pf), ("shrink", h * pn + (1 - h) * c)):
+        a, b, n = metrics(p[te], y[te]), metrics(p[te & ~near], y[te & ~near]), metrics(p[te & near], y[te & near])
+        report.append(f"| {tag} | {a['brier']} | {a['logloss']} | {a['ece']} | {b['brier']} | {b['logloss']} | {b['ece']} | {n['brier']} |")
+        json.dump({"kind": kind, "variant": tag, "names": names, "intercept": ic, "far_const": c,
+                   "hazard": {"w": wh.tolist(), "mu": muh.tolist(), "sd": sdh.tolist()},
+                   "near": {"w": wn.tolist(), "mu": mun.tolist(), "sd": sdn.tolist()},
+                   "far": {"w": wf.tolist(), "mu": muf.tolist(), "sd": sdf.tolist()},
+                   "test": a, "test_far": b}, open(OUT / f"{kind}_{tag}.json", "w"), ensure_ascii=False)
+    report.append("")
+
+
+def report_run(kind: str, d: pd.DataFrame, report: list[str]) -> None:
     y = (d["winner"].to_numpy() == 0).astype(np.float64)   # A（tvp はテト）が勝つ
     test = (d["seed"].to_numpy() % 5 == 0)
     far = (d["end_ms"] - d["t"]).to_numpy() >= HORIZON_MS
