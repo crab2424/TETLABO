@@ -578,6 +578,13 @@ void TetPlayer::lockPiece(double t) {
     if (tspin == 1 && lines == 1) st.tss++;
     if (tspin == 1 && lines == 2) st.tsd++;
     if (tspin == 1 && lines >= 3) st.tst++;
+    {
+        if (tstOn_ && tspin == 1 && lines > 0) st.tstUsed++;
+        bool on = lv6HasTstSlot(rows);
+        if (on && !tstOn_) st.tstBuilt++;
+        if (on) st.tstPieces++;
+        tstOn_ = on;
+    }
     if (lines > 0) { spikeRun_ += gen; st.maxSpike = std::max(st.maxSpike, spikeRun_); } else spikeRun_ = 0;
     if (lines > 0) {
         clearRun_++;

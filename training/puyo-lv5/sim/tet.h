@@ -80,6 +80,7 @@ void cpuSearchLv6(const uint8_t board[250], int cur, int hold, const int next[8]
 void cpuSearchLv6Ext(const uint8_t board[250], int cur, int hold, const int* next, int nNext, int canHold,
                      const int* weights, int ren, int b2b, int incoming, int width, int depth, int out[TET_OUT_LEN]);
 long long lv6NodeCount();   // main の版は数えないので 0
+bool lv6HasTstSlot(const uint16_t rows[TROWS]);   // 盤面に TST 形があるか（lv6 detectTSTSlot。打ち方の集計用）
 // 強化版 lv6（凍結。sim/tet_cpu6b.cpp）。引数は上と同じ
 void cpuSearchLv6b(const uint8_t board[250], int cur, int hold, const int next[8], int canHold,
                    const int* weights, int ren, int b2b, int incoming, int out[TET_OUT_LEN]);
@@ -173,6 +174,8 @@ struct TetStats {
     long long nodes = 0;                          // 探索で展開したノード数（lv6・clys。lv6-learning-design.md Phase 0）
     // lv6n：探索が予測した T-spin の種類（消去ありの手だけ）と、ゲームが判定した種類が違った回数（Phase 1 の確認用）
     int tsPred = 0, tsPredMiss = 0, tsUnpred = 0;
+    // TST 形（lv6 detectTSTSlot）：組んだ回数（無い→有るに変わった手）・形があった手の数・形があるうちに T-spin で消した回数（2026-11-29）
+    int tstBuilt = 0, tstPieces = 0, tstUsed = 0;
 };
 
 class TetPlayer {
@@ -290,6 +293,7 @@ private:
     std::vector<Decision> pending_;
     uint16_t pcExpected_[TROWS];
     double thinkRef_ = 0;                // 探索を始めた時刻（直前の設置・HOLD）
+    bool tstOn_ = false;                 // 直前の手の後に TST 形があったか
     int predTs_ = -1;                    // lv6n が予測したこの手の T-spin（0/1/2、-1=予測なし）
     int spikeRun_ = 0;
     int clearRun_ = 0;   // 続いている消去の数（REN の長さの集計用）

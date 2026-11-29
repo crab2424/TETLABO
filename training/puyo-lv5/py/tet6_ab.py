@@ -104,10 +104,13 @@ def main() -> None:
         ter = ""
         if tc:
             ter = (f"| 穴{tc['holes']:.2f} 穴3+{tc['holes3']:.1%} 凸凹{tc['bump']:.1f} TS{tc['tspins']:.1f} 4L{tc['tetrises']:.1f} "
-                   f"火{tc['attack']:.0f} PPS{tc['pps']:.2f} | 8x2 穴3+{tg['holes3']:.1%} TS{tg['tspins']:.1f} 火{tg['attack']:.0f} ")
+                   f"火{tc['attack']:.0f} PPS{tc['pps']:.2f} TST形{tc['tst_built']:.2f}(使{tc['tst_used']:.0%}) "
+                   f"| 8x2 穴3+{tg['holes3']:.1%} TS{tg['tspins']:.1f} 火{tg['attack']:.0f} TST形{tg['tst_built']:.2f}(使{tg['tst_used']:.0%}) ")
         print(f"{label:<16} 勝率 {s['a_win']:.3f}[{s['ci95'][0]:.3f},{s['ci95'][1]:.3f}] 引{s['draws']} {s['mean_sec']:.0f}s "
               f"APM {a['apm']:.0f}/{b['apm']:.0f} PPS {a['pps']:.2f}/{b['pps']:.2f} TS {a['tspins_per100']:.1f}/{b['tspins_per100']:.1f} "
-              f"4L {a['tetrises_per100']:.1f}/{b['tetrises_per100']:.1f} 探索 {ms:.1f}ms({ms / ms0 - 1:+.0%}) {ter}({r['wall']:.0f}s)",
+              f"4L {a['tetrises_per100']:.1f}/{b['tetrises_per100']:.1f} "
+              f"TST形 {a.get('tst_built_per100', 0):.2f}/{b.get('tst_built_per100', 0):.2f}(使{a.get('tst_used_rate', 0):.0%}/{b.get('tst_used_rate', 0):.0%}) "
+              f"TST {a.get('tst_per100', 0):.2f}/{b.get('tst_per100', 0):.2f} 探索 {ms:.1f}ms({ms / ms0 - 1:+.0%}) {ter}({r['wall']:.0f}s)",
               flush=True)
         with out.with_suffix(".jsonl").open("a") as f:
             f.write(json.dumps(r, ensure_ascii=False, default=float) + "\n")

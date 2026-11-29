@@ -152,7 +152,7 @@ TVT_SIDE_KEYS = ["pieces", "lines", "tspins", "ts_mini", "tetrises", "pcs", "b2b
                  "tet_sent", "lines_received", "garbage_taken", "holds", "dead", "final_height", "route_miss",
                  "tss", "tsd", "tst", "pc_searches", "pc_found", "pc_aborted", "pc_moves", "pc_search_ms",
                  "think_ms", "wait_ms", "max_spike", "ren1", "ren2to5", "ren6plus", "ren_atk", "nodes",
-                 "ts_pred", "ts_pred_miss", "ts_unpred"]
+                 "ts_pred", "ts_pred_miss", "ts_unpred", "tst_built", "tst_pieces", "tst_used"]
 # レベル番号の追加分（sim/tet.h）：26＝lv6＋PC 探索、7＝参考AI clys
 TET_LV6_BOOST = 16   # 強化版 lv6（凍結。sim/tet.h）。レベル 6 は本番（main の版）
 TET_LV6_PC = 26
@@ -292,7 +292,7 @@ def search_cases_lv(level, cases, weights=None, threads=0) -> np.ndarray:
 
 
 TERRAIN_KEYS = ["placements", "holes", "holes3", "bump", "created", "tspins", "tetrises", "lines", "tet_attack",
-                "dead", "max_height", "ms", "step3", "ts_mini"]
+                "dead", "max_height", "ms", "step3", "ts_mini", "tst_built", "tst_pieces", "tst_used"]
 
 
 def terrain_lv(level, seeds, weights=None, max_pieces=250, garbage_every=0, garbage_lines=0, threads=0) -> dict:
@@ -311,7 +311,8 @@ def terrain_lv(level, seeds, weights=None, max_pieces=250, garbage_every=0, garb
             "step3": t["step3"] / n, "created": 100 * t["created"] / n, "tspins": 100 * t["tspins"] / n,
             "ts_mini": 100 * t["ts_mini"] / n, "tetrises": 100 * t["tetrises"] / n, "lines": 100 * t["lines"] / n,
             "attack": 100 * t["tet_attack"] / n, "max_height": t["max_height"] / n, "dead": int(t["dead"]),
-            "pps": t["placements"] / max(t["ms"], 1) * 1000}
+            "pps": t["placements"] / max(t["ms"], 1) * 1000,
+            "tst_built": 100 * t["tst_built"] / n, "tst_share": t["tst_pieces"] / n, "tst_used": t["tst_used"] / max(t["tst_built"], 1)}
 
 
 def vs_run(lv_a, lv_b, seeds, w_a=None, w_b=None, max_ms=300000.0, margin_ms=96000, hole_rate=70,

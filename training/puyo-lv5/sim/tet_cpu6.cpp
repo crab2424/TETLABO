@@ -56,4 +56,14 @@ void cpuSearchLv6(const uint8_t board[250], int cur, int hold, const int next[8]
 
 long long lv6NodeCount() { return 0; }   // main の版は数えない
 
+// 盤面に TST 形（lv6 の detectTSTSlot＝第 5 キックで入る縦置き T のスロット）があるか。打ち方の集計用（2026-11-29）
+bool lv6HasTstSlot(const uint16_t rows[TROWS]) {
+    tetcpu6::Board b;
+    for (int y = 0; y < TROWS; y++) b.rows[y] = rows[y];
+    uint32_t cols[TCOLS];
+    int hs[TCOLS];
+    tetcpu6::calcHeights(b, cols, hs);
+    return tetcpu6::detectTSTSlot(b, hs).found;
+}
+
 } // namespace tsim
