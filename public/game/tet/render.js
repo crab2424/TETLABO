@@ -281,7 +281,7 @@ Object.assign(Game.prototype, {
         if (this.zoneEnabled) this._zoneDrawField(this.mainCtx);
 
         // 消去エフェクト（盤面の座標のまま。core/clear_fx.js）
-        if (this._fx && this._fx.active) this._fx.draw(this.mainCtx, SCREEN_WIDTH, ROWS_COUNT * BLOCK_SIZE);
+        if (this._fx && this._fx.active) this._fx.draw(this.mainCtx, SCREEN_WIDTH, ROWS_COUNT * BLOCK_SIZE, -BLOCK_SIZE * VISIBLE_EXTRA_ROW_RATIO); // 縁の光は枠と同じ 20.5 段
 
         this.mainCtx.restore();
 
