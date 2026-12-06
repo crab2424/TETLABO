@@ -80,12 +80,17 @@ int evalBoardState(const Board& b, const EvalWeights& w, int upcomingT, int* out
         }
     });
 
-    if (maxHeight <= 10) {
+    // 4-LINES 用の除外（重み [39] holeWellMask）。両隣より 4 段以上低い列（井戸）があるとき、その行の穴を全列で数えない。
+    //   0（旧）: 井戸の列の最上ブロックから下の 4 段＝積みの中を除外していた（I で消える段ではなく、その下）。
+    //            端の井戸があるだけで、別の列のふさがった穴も数えなくなる（TST の屋根の下など。2026-11-29 調査）
+    //   1: 除外しない
+    //   2: 井戸の中の 4 段（I を縦に入れて消える段＝最上ブロックの上の 4 段）を除外
+    if (maxHeight <= 10 && w.holeWellMask != 1) {
         for(int x = 0; x < COLS; x++) {
             int leftDiff  = (x == 0)       ? 999 : heights[x-1] - heights[x];
             int rightDiff = (x == COLS-1)  ? 999 : heights[x+1] - heights[x];
             if(leftDiff >= 4 && rightDiff >= 4) {
-                int startY = ROWS - heights[x];
+                int startY = (w.holeWellMask == 2) ? ROWS - heights[x] - 4 : ROWS - heights[x];
                 for (int dy = 0; dy < 4; dy++) {
                     if (startY + dy >= 0 && startY + dy < ROWS) {
                         ignoreMask |= (1 << (startY + dy));

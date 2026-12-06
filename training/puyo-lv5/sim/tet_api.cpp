@@ -328,7 +328,7 @@ void tet_search_cases_lv(int level, const int* weights, int wLen, int nCases, co
 //   0 設置数 1 穴の合計 2 穴3つ以上の局面数 3 凸凹（隣の列の高さ差の合計）の合計 4 穴を作った手（消去・せり上がり無しで穴が増えた）
 //   5 T-spin（消去あり） 6 4-LINES 7 消去ライン 8 火力（テト用ライン） 9 dead 10 最大高さの合計 11 時間ms
 //   12 段差3以上の箇所の合計 13 T-spin mini（消去あり）
-static const int TERRAIN_LEN = 14;
+static const int TERRAIN_LEN = 17;   // 14 TST 形を組んだ回数 15 TST 形があった手 16 形があるうちに T-spin で消した回数
 int tet_terrain_len() { return TERRAIN_LEN; }
 void tet_terrain_lv(int level, const int* weights, int wLen, int nGames, const uint32_t* seeds, int maxPieces,
                     int garbageEvery, int garbageLines, int nThreads, double* out) {
@@ -363,6 +363,7 @@ void tet_terrain_lv(int level, const int* weights, int wLen, int nGames, const u
             o[13] += p.st.tsMini - tm0;
             prevHoles = hl;
         }
+        o[14] = p.st.tstBuilt; o[15] = p.st.tstPieces; o[16] = p.st.tstUsed;
         o[6] = p.st.tetrises; o[7] = p.st.lines; o[8] = (double)p.st.tetAttack; o[9] = p.dead ? 1 : 0; o[11] = p.now;
     });
 }
@@ -374,7 +375,7 @@ void tet_terrain_lv(int level, const int* weights, int wLen, int nGames, const u
 //     pieces lines tspins tsMini tetrises pcs b2bs maxRen tetAttack tetSent linesReceived garbageTaken holds dead finalHeight routeMiss
 //     tss tsd tst pcSearches pcFound pcAborted pcMoves pcSearchMs thinkMs waitMs maxSpike（clys 比較 §6）
 //     ren1 ren2to5 ren6plus renAtk（REN の長さ。lv6-style-design.md）
-static const int TVT_SIDE = 35;
+static const int TVT_SIDE = 38;
 int tet_vs_len() { return 2 + 2 * TVT_SIDE; }
 void tet_vs_run(int lvA, const int* wA, int wLenA, int lvB, const int* wB, int wLenB, int nSeeds, const uint32_t* seeds,
                 double maxMs, int marginTimeMs, int holeRatePercent, double jitterMs, int sharedTumo, int nThreads,
@@ -416,6 +417,7 @@ void tet_vs_run(int lvA, const int* wA, int wLenA, int lvB, const int* wB, int w
             q[27] = st.ren1; q[28] = st.ren2to5; q[29] = st.ren6plus; q[30] = (double)st.renAtk;
             q[31] = (double)st.nodes;
             q[32] = st.tsPred; q[33] = st.tsPredMiss; q[34] = st.tsUnpred;
+            q[35] = st.tstBuilt; q[36] = st.tstPieces; q[37] = st.tstUsed;
         }
     });
 }

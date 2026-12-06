@@ -45,31 +45,79 @@ Object.assign(Game.prototype, {
 
         if (!table) return false
 
+        // 床蹴りの 15 回ルール（エンジン版 24〜。_kickLiftLimitOn）:
+        //   lowestY を更新しないまま 15 回操作したら、回転入れで持ち上がる分を 1 段低くする（選ぶキックは SRS のまま）。
+        //   低くした位置が埋まるなら回転せず、その場で落として固定する（_kickLock → checkGroundState / cpuAction）。
+        //   silent（CPU の試し動かし）はカウントもロックの予約もしない（位置だけ同じ規則で求める）
+        //   エンジン版 26〜は実機 PPT2 に合わせて、15 回を使い切った後の回転は SRS の 5 つのキックを全部 1 段下で試す
+        //   （持ち上げは 1 段少なく、その場の回転も 1 段下がる。どれも入らなければ回転しない。宙で粘っても 1 回ごとに 1 段下がる）
+        const liftRule = this._kickLiftLimitOn()
+        const v26 = this._lockV26()
+        if (liftRule && this._kickLock) return !silent // 固定待ち（同じフレームの 2 回目の回転）は何もしない
+        const down = (liftRule && v26 && this.moveCount >= 15) ? 1 : 0
+
         for (let i = 0; i < table.length; i++) {
             const [dx, dy] = table[i];
             // 「回転後の形状でキックオフセット(dx,-dy)を加算した位置」を検証する
             // rotDir で回転、moveX/moveY でキックを別々に渡す
-            if (this.validRotated(rotDir, dx, -dy)) {
-                if (rotDir === 1) this.mino.rotate()
-                else this.mino.rotateCCW()
-
-                this.mino.x += dx
-                this.mino.y += -dy
-                this.mino.rotation = to
-
-                // T-spin判定用フラグを記録
-                // キックテーブルの5番目（index=4）がPoint 5（井戸抜け用）
-                this.lastRotUsedPoint5 = (i === 4);
-                this.lastActionWasRotation = true;
-                // 回転後の位置がT-spin判定になる場合は専用SE（人間・CPU共通）。
-                // silent（CPUのパス再生中）はSEを抑止する。
-                if (!silent) {
-                    this.playSe(this.checkTSpin() !== null ? 'tspin_rot' : 'rotate');
+            if (!this.validRotated(rotDir, dx, -dy + down)) continue
+            let ky = -dy + down
+            if (liftRule && !v26 && ky < 0) {
+                if (this.moveCount >= 15) {
+                    ky += 1 // 持ち上げを 1 段低く
+                    if (!this.validRotated(rotDir, dx, ky)) {
+                        if (silent) return false
+                        this._kickLock = true // 埋まる → 落として固定（呼んだ側の接地判定で）
+                        return true
+                    }
                 }
-                return true
+                // 宙で持ち上げた回転も 1 回と数える（接地中の操作は checkGroundState が数えるので二重にしない）。
+                //   I ミノを床の 1 段上で縦にすると床で弾かれて 2 段上がり、一度も接地せずに耐え続けられたため
+                //   （エンジン版 25〜は下の _lockOp がまとめて数える）
+                if (ky < 0 && !silent && !this.isGrounded && !this._lockV25()) this.moveCount++
             }
+
+            if (rotDir === 1) this.mino.rotate()
+            else this.mino.rotateCCW()
+
+            this.mino.x += dx
+            this.mino.y += ky
+            this.mino.rotation = to
+            // 操作ロックの回数（版 25〜。最下層の更新もここ。board.js _lockOp）
+            if (!silent) this._lockOp(liftRule && ky < 0)
+
+            // T-spin判定用フラグを記録
+            // キックテーブルの5番目（index=4）がPoint 5（井戸抜け用）
+            this.lastRotUsedPoint5 = (i === 4);
+            this.lastActionWasRotation = true;
+            // 回転後の位置がT-spin判定になる場合は専用SE（人間・CPU共通）。
+            // silent（CPUのパス再生中）はSEを抑止する。
+            if (!silent) {
+                this.playSe(this.checkTSpin() !== null ? 'tspin_rot' : 'rotate');
+            }
+            return true
         }
         return false
+    },
+
+    // 床蹴りの 15 回ルールで埋まった回転 → いまの向きのまま落ちるところまで落として固定（ハードドロップの点は付けない）
+    _kickLockNow() {
+        this._kickLock = false
+        if (!this.mino) return
+        let d = 0
+        while (this.valid(0, 1)) { this.mino.y++; d++ }
+        if (d > 0) this.lastActionWasRotation = false
+        if (this.timer) { clearInterval(this.timer); this.timer = null }
+        this._cancelLockTimer()
+        this.secureMino()
+    },
+
+    // 床蹴りの 15 回ルールを当てるか。15 回の強制固定を止めているとき（PRACTICE の置くまで固定しない・ZONE の発動中）と
+    // エンジン版 23 以下の録画の再生では当てない
+    _kickLiftLimitOn() {
+        if (this.practiceNoLock || this.zoneActive) return false
+        if (this._replay && this._replay.data && (this._replay.data.engine || 0) < 24) return false
+        return true
     },
 
     // 回転後にキックオフセットを加えた位置が有効かどうかを検証
@@ -446,12 +494,11 @@ Object.assign(Game.prototype, {
         }
 
         // 状態・タイマー・カウントの初期化（popMinoと同じにする）
-        this.isGrounded = false;
-        this.lowestY = this.mino.y;
-        this.moveCount = 0;
+        this._resetLockState();
 
         this._cancelLockTimer();
         this.startGravity();
+        this._lockSpawnCheck();
     },
 
     // ─────────────────────────────────────────

@@ -23,7 +23,7 @@
 // ─────────────────────────────────────────────
 
 const REPLAY_FORMAT_VERSION = 2;   // ファイルの形の版（§6.2）。2: 盤面 2 枚・CPU の手・キー設定の読み直し
-const REPLAY_ENGINE_VERSION = 23;   // エンジンの動きの版（§7）。動きを変える修正をしたら上げる。2: ATTACK BIAS の切り捨て（分数・最低 1 なし）と ULTRA 時間切れの経過時間。3: MARATHON の START LEVEL を開始時から（2 以下の録画は従来どおり再生。tet/lifecycle.js）。4: VERSUS の ZONE の火力（発動中の通常火力を足す・マージン倍率・メーターの持ち越し・CPU の発動中の速さ）。5: シングルの ZONE の発動中はレベル 1 の速さでソフトドロップ（4 以下の録画は従来どおり再生。tet/input.js）。6: ZONE の分けて送る火力は 1 手につき 1 かたまりだけ着弾（SPLIT の録画は 5 とずれる）。7: ZONE SPLIT の試合はふつうの火力も 1 手に 1 かたまりずつ着弾（6 以下の録画は従来どおり再生。tet/garbage.js）。8: VERSUS の ZONE 終了で盤面が下がって浮いたミノの固定猶予を取り消す（7 以下の録画は従来どおり再生。tet/zone.js）。9: ZONE のマージン倍率を発動時のメーターごとの表に（マージン中に ZONE が終わる 8 以下の VERSUS の録画はずれる。tet/zone.js）。10: ZONE の発動中は全ブロックが枠の上の設置を致命にせず ZONE も続ける（9 以下の録画は従来どおり再生。tet/board.js）。11: シングルの ZONE はミノが枠の上 20 段まで動ける（10 以下の録画は 5 段のまま。tet/zone.js topLimit）。12: VERSUS の ZONE の試合も枠の上 20 段まで・CPU も 40 段を読む（11 以下の VERSUS の録画は 5 段のまま）。13: ZONE BATTLE のフェーズ（vsZonePhase。キーの無い録画はフェーズなしで今までどおり。tet/zone.js）。14: ZONE BATTLE の穴の決め方（かたまりの中 a・間 b・着弾をまたぐ。13 以下の録画は今までの決め方。tet/garbage.js）。15: ZONE BATTLE の PHASE TRIGGER（TIME）・MARGIN TRIGGER（SCORE）（キーの無い録画は SCORE・TIME のまま）。16: ZONE BATTLE のフェーズごとの値（vsZonePhaseTable。VS 設定の PHASE 01〜03。キーの無い録画は原作の表のまま。tet/zone.js zonePhaseTableFrom）。17: ZONE BATTLE のフェーズへ進むスコアを表の行に（vsZonePhaseTable の score。キーの無い録画は 20,000 / 60,000 のまま）。18: ZONE の終了時火力表（ZONE_ATTACK_TABLE）とマージン倍率表（ZONE_MARGIN_BONUS_X10）の再編（17 以下の ZONE VERSUS の録画は火力がずれる。tet/zone.js）。19: PHASE TRIGGER: TIME の時計も表の行に（vsZonePhaseTable の timeMs。キーの無い録画は 64 / 192 秒のまま）。20: ZONE の端数の持ち越し（シングルも満タン超えを次のメーターへ・フェーズの換算は 1/4 の数は割合で端数は段数のまま。19 以下の録画は従来どおり。tet/zone.js _zoneV20）。21: IRS だけで助かる出現も IHS と同じく待つ（IRS ON の録画だけに効く。20 以下の録画は従来どおり待たない。tet/rotation.js _ihsRescueWait）。22: ホールドで出るミノも IRS だけで助かるなら待つ（21 以下の録画は従来どおり待たない）。23: IHS・IRS の猶予の待ちの間に押して離した回転・ホールドも出すときに当てる（22 以下の録画は待ち明けのキーだけで見る。tet/rotation.js _ihsRescueNote）
+const REPLAY_ENGINE_VERSION = 26;   // エンジンの動きの版（§7）。動きを変える修正をしたら上げる。2: ATTACK BIAS の切り捨て（分数・最低 1 なし）と ULTRA 時間切れの経過時間。3: MARATHON の START LEVEL を開始時から（2 以下の録画は従来どおり再生。tet/lifecycle.js）。4: VERSUS の ZONE の火力（発動中の通常火力を足す・マージン倍率・メーターの持ち越し・CPU の発動中の速さ）。5: シングルの ZONE の発動中はレベル 1 の速さでソフトドロップ（4 以下の録画は従来どおり再生。tet/input.js）。6: ZONE の分けて送る火力は 1 手につき 1 かたまりだけ着弾（SPLIT の録画は 5 とずれる）。7: ZONE SPLIT の試合はふつうの火力も 1 手に 1 かたまりずつ着弾（6 以下の録画は従来どおり再生。tet/garbage.js）。8: VERSUS の ZONE 終了で盤面が下がって浮いたミノの固定猶予を取り消す（7 以下の録画は従来どおり再生。tet/zone.js）。9: ZONE のマージン倍率を発動時のメーターごとの表に（マージン中に ZONE が終わる 8 以下の VERSUS の録画はずれる。tet/zone.js）。10: ZONE の発動中は全ブロックが枠の上の設置を致命にせず ZONE も続ける（9 以下の録画は従来どおり再生。tet/board.js）。11: シングルの ZONE はミノが枠の上 20 段まで動ける（10 以下の録画は 5 段のまま。tet/zone.js topLimit）。12: VERSUS の ZONE の試合も枠の上 20 段まで・CPU も 40 段を読む（11 以下の VERSUS の録画は 5 段のまま）。13: ZONE BATTLE のフェーズ（vsZonePhase。キーの無い録画はフェーズなしで今までどおり。tet/zone.js）。14: ZONE BATTLE の穴の決め方（かたまりの中 a・間 b・着弾をまたぐ。13 以下の録画は今までの決め方。tet/garbage.js）。15: ZONE BATTLE の PHASE TRIGGER（TIME）・MARGIN TRIGGER（SCORE）（キーの無い録画は SCORE・TIME のまま）。16: ZONE BATTLE のフェーズごとの値（vsZonePhaseTable。VS 設定の PHASE 01〜03。キーの無い録画は原作の表のまま。tet/zone.js zonePhaseTableFrom）。17: ZONE BATTLE のフェーズへ進むスコアを表の行に（vsZonePhaseTable の score。キーの無い録画は 20,000 / 60,000 のまま）。18: ZONE の終了時火力表（ZONE_ATTACK_TABLE）とマージン倍率表（ZONE_MARGIN_BONUS_X10）の再編（17 以下の ZONE VERSUS の録画は火力がずれる。tet/zone.js）。19: PHASE TRIGGER: TIME の時計も表の行に（vsZonePhaseTable の timeMs。キーの無い録画は 64 / 192 秒のまま）。20: ZONE の端数の持ち越し（シングルも満タン超えを次のメーターへ・フェーズの換算は 1/4 の数は割合で端数は段数のまま。19 以下の録画は従来どおり。tet/zone.js _zoneV20）。21: IRS だけで助かる出現も IHS と同じく待つ（IRS ON の録画だけに効く。20 以下の録画は従来どおり待たない。tet/rotation.js _ihsRescueWait）。22: ホールドで出るミノも IRS だけで助かるなら待つ（21 以下の録画は従来どおり待たない）。23: IHS・IRS の猶予の待ちの間に押して離した回転・ホールドも出すときに当てる（22 以下の録画は待ち明けのキーだけで見る。tet/rotation.js _ihsRescueNote）。24: tet の床蹴り（持ち上げる回転入れ）を宙でも数え、lowestY を更新せず 15 回からは持ち上げを 1 段低く・埋まれば落として固定（tet/rotation.js _kickLiftLimitOn）・ぷよの DAS/ARR をテトと分ける（23 以下の録画はテトの値。puyo/input.js）。25: tet の操作ロック（最下層はブロックのいちばん下の段・成功した横移動と回転を 1 つずつ数える・一度接地した層では宙の操作も数える・最下層の更新は 0 から・出現した瞬間に接地を見る・ZONE の発動中は数えず終わりで 0・CPU の操作も同じ規則。24 以下の録画は従来どおり。tet/board.js _lockV25）。26: tet の 15 回を使い切った後の回転は SRS のキックを全部 1 段下で試す（入らなければ回転しない・落として固定はしない）・床蹴りでその層に接地した扱い・横移動と回転で下がっても、その操作の前に 15 回を使い切っていて接地したなら 0 に戻さず固定（25 以下の録画は従来どおり。tet/rotation.js・board.js _lockV26）
 
 // 入力の列の種類。1 バイト目＝種類 << 1 | side
 //   キー 0〜3（bit0 押す・bit1 長押しの繰り返し）＋コードの番号、tet のパッド 4〜5（bit0 押す）＋アクションの番号
@@ -527,9 +527,13 @@ function replayRulesSections(data) {
         const f = (v) => (typeof v === 'number' ? `${v.toFixed(1)}f` : '—');
         const ctl = [];
         const add = (label, fn) => ctl.push([label, ...pl.map((p) => { const t = tun(p); return t ? fn(t) : '—'; })]);
-        add('DAS', (t) => f(t.das));
-        add('ARR', (t) => f(t.arr));
-        add('DCD', (t) => f(t.dcd));
+        // ぷよの盤面は TUNING (PUYO) の値（エンジン版 23 以下の録画はテトの値で動いていた。puyo/input.js _puyoShiftMs）
+        const puyoOwn = (data.engine || 0) >= 24;
+        const ruleOf = (t) => { const q = pl.find((x) => tun(x) === t); return q ? q.rule : 'tet'; };
+        const pv = (t, own, tet, def) => f(puyoOwn && ruleOf(t) === 'puyo' ? (t[own] != null ? t[own] : def) : t[tet]);
+        add('DAS', (t) => pv(t, 'puyoDas', 'das', 9));
+        add('ARR', (t) => pv(t, 'puyoArr', 'arr', 1.6));
+        if (pl.some((p) => p.rule === 'tet' && tun(p))) add('DCD', (t) => (ruleOf(t) === 'tet' ? f(t.dcd) : '—'));
         if (pl.some((p) => p.rule === 'tet' && tun(p))) {
             add('IRS', (t) => onOff(!!t.irs));
             add('IHS', (t) => onOff(!!t.ihs));
@@ -1747,11 +1751,32 @@ class ReplayPlayer {
     }
 
     // VERSUS の続き（M7d）: 今の局面のまま本物の対戦に切り替えられるか（両盤面とも本編の途中）
-    canGoLive() {
+    //   orSpawning: 次のミノを出すのを待っている所（IRS/IHS の非表示 DCD・IHS/IRS で助かるときの待ち。
+    //   ツモの間でミノがいない）も「出るまで進めれば遊べる」として通す（settleForLive で出してから渡す）
+    canGoLive(orSpawning) {
         if (this.ended || this.desynced || this.state === 'desync') return false;
         return this.games.every((g) => (replayRule(g) === 'tet')
-            ? (!!g._renderLoopId && !g.isCountingDown && !g.isPaused && !g.isFinishing && !!g.mino)
+            ? (!!g._renderLoopId && !g.isCountingDown && !g.isPaused && !g.isFinishing
+                && (!!g.mino || (!!orSpawning && this._spawnWaiting(g))))
             : g.state === 'playing');
+    }
+
+    _spawnWaiting(g) {
+        return !!(g._spawnHideTimer || g._ihsRescueTimer);
+    }
+
+    // VERSUS の続きの前: ツモの間（ミノを出す待ち）で止めていたら、両盤面にミノが出るまで描かずに進める
+    // （待ちは長くても DCD・100ms ほど。進めた所を今の時刻にする）。戻り値は canGoLive()
+    settleForLive() {
+        if (this.state !== 'pause' || this.canGoLive() || !this.canGoLive(true)) return this.canGoLive();
+        this._withSe(true, () => {
+            let n = 0;
+            while (!this.ended && !this.desynced && !this.canGoLive() && this.canGoLive(true) && n < 120) { this.step(false); n++; }
+        });
+        this.seekTarget = this.time();
+        this.playTime = this.time();
+        if (this.onUi) this.onUi();
+        return this.canGoLive();
     }
 
     // 再生をやめて、盤面をそのまま本物の試合に渡す（盤面の設定・時計・ループ・おじゃまの予約・マージンはそのまま）。
@@ -2127,6 +2152,7 @@ const ReplayManager = {
     _startWatch(p, opts) {
         const data = p.data;
         this._drawMarks(p);
+        this._showBranchesBtn(p);
         p.prepare();
         p.watching = true;
         p.snapOn = true;
@@ -2169,6 +2195,7 @@ const ReplayManager = {
         this._closePause(false);
         this._closeMarks(null);
         this._closeInfo(null);
+        this._closeBranches(null);
         this._mk = null;
         this._clearEnd();
         this._prevState = null;
@@ -2273,6 +2300,7 @@ const ReplayManager = {
                 this._restartWatch();
             },
             'replay-pause-marks': () => this._openMarks(),
+            'replay-pause-branches': () => this._openBranches(),
             'replay-pause-here': () => { this._closePause(false); this._playFromHere(); },
             'replay-pause-save': async () => {
                 const p = this.player;
@@ -2314,6 +2342,11 @@ const ReplayManager = {
         // ルールの画面（I。v2.6.2）
         const infoBtn = $('replay-info-btn');
         if (infoBtn) { infoBtn.onmousedown = (e) => e.preventDefault(); infoBtn.onclick = () => this._openInfo(); }
+        // 枝の図（B）
+        const brBtn = $('replay-branches-btn');
+        if (brBtn) { brBtn.onmousedown = (e) => e.preventDefault(); brBtn.onclick = () => this._openBranches(); }
+        const brClose = $('replay-br-close');
+        if (brClose) { brClose.onmousedown = (e) => e.preventDefault(); brClose.onclick = () => this._closeBranches('back'); }
         const infoClose = $('replay-info-close');
         if (infoClose) { infoClose.onmousedown = (e) => e.preventDefault(); infoClose.onclick = () => this._closeInfo('back'); }
         // 印の画面（UI 設計書 §7）: 閉じる・ホイールで横に流す
@@ -2350,6 +2383,7 @@ const ReplayManager = {
                 return;
             }
             if (this._infoOpen()) { this._infoKey(e); return; }
+            if (this._brOpen()) { this._brKey(e); return; }
             if (this._marksOpen()) { this._marksKey(e); return; }
             const menu = this._pauseOpen();
             if (this._pauseCodes().indexOf(e.code) >= 0) {
@@ -2363,7 +2397,7 @@ const ReplayManager = {
             if (menu) {
                 if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'Enter', 'NumpadEnter', 'Space'].indexOf(e.code) >= 0) return;
                 if (['ArrowLeft', 'ArrowRight', 'BracketLeft', 'BracketRight', 'Comma', 'Period'].indexOf(e.code) >= 0) this._closePause(false);
-                else if (e.code !== 'KeyH' && e.code !== 'KeyM' && e.code !== 'KeyI' && this._restartCodes().indexOf(e.code) < 0) {
+                else if (e.code !== 'KeyH' && e.code !== 'KeyM' && e.code !== 'KeyI' && e.code !== 'KeyB' && this._restartCodes().indexOf(e.code) < 0) {
                     e.stopImmediatePropagation();
                     if (e.code === 'Tab') e.preventDefault();
                     return;
@@ -2378,10 +2412,10 @@ const ReplayManager = {
                 this._restartWatch();
                 return;
             }
-            const handled = ['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'BracketLeft', 'BracketRight', 'Comma', 'Period', 'KeyH', 'KeyM', 'KeyI'];
+            const handled = ['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'BracketLeft', 'BracketRight', 'Comma', 'Period', 'KeyH', 'KeyM', 'KeyI', 'KeyB'];
             if (handled.indexOf(e.code) < 0) return;
             e.preventDefault();
-            if (e.repeat && (e.code === 'Space' || e.code === 'KeyH' || e.code === 'KeyM' || e.code === 'KeyI')) return;
+            if (e.repeat && (e.code === 'Space' || e.code === 'KeyH' || e.code === 'KeyM' || e.code === 'KeyI' || e.code === 'KeyB')) return;
             switch (e.code) {
                 case 'Space': this._togglePlay(); break;
                 case 'ArrowLeft': p.seek(this._targetTime() - 5000); break;
@@ -2391,6 +2425,7 @@ const ReplayManager = {
                 case 'KeyH': this._toggleUi(); break;
                 case 'KeyM': this._openMarks(); break;
                 case 'KeyI': this._openInfo(); break;
+                case 'KeyB': this._openBranches(); break;
                 case 'BracketLeft': this._jumpMark(-1); break;
                 case 'BracketRight': this._jumpMark(1); break;
                 case 'Comma': p.stepLock(-1); break;
@@ -2449,11 +2484,14 @@ const ReplayManager = {
         }
         const marks = $('replay-pause-marks');
         if (marks) marks.style.display = this._marksOf(p).length ? '' : 'none';
+        const branches = $('replay-pause-branches');
+        if (branches) branches.style.display = this._brHas(p) ? '' : 'none';
         // PLAY HERE: VERSUS の続きは止めた所（シーク中・カウントダウン・決着の所以外）からだけ
         let why = '';
         if (p.state === 'desync') why = 'ずれた所からは遊べません';
         else if ((p.ended || p.state === 'end') && !p.clipCut) why = '終わった所からは遊べません'; // 途中で切ったクリップの終わりからは遊べる
-        else if (p.data.mode === 'versus' && (p.state !== 'pause' || !p.canGoLive())) why = 'ここからは遊べません（シーク中・カウントダウン・ポーズ・決着の所）';
+        else if (p.data.mode === 'versus' && p.state === 'seek') why = 'シーク中は遊べません（止まってから押してください）';
+        else if (p.data.mode === 'versus' && (p.state !== 'pause' || !p.canGoLive(true))) why = 'ここからは遊べません（カウントダウン・ポーズ・決着の所）';
         else if (p.data.mode === 'zone') why = 'ZONE はまだ PRACTICE で遊べません';
         const here = $('replay-pause-here');
         if (here) here.disabled = !!why;
@@ -2561,8 +2599,8 @@ const ReplayManager = {
         const p = this.player;
         if (!p || this._goingLive) return;
         p.pause();
-        if (p.state !== 'pause' || !p.canGoLive()) {
-            if (typeof showGlobalToast === 'function') showGlobalToast('ここからは遊べません（シーク中・カウントダウン・ポーズ・決着の所）');
+        if (p.state !== 'pause' || !p.settleForLive()) {
+            if (typeof showGlobalToast === 'function') showGlobalToast(p.state === 'seek' ? 'シーク中は遊べません（止まってから押してください）' : 'ここからは遊べません（カウントダウン・ポーズ・決着の所）');
             return;
         }
         const pl = p.data.players || [];
@@ -3068,6 +3106,298 @@ const ReplayManager = {
     // ─── ルールの画面（I。v2.6.2）───
     // 録画に入っている設定（replayRulesSections）を表で見せる。開いている間は止め、閉じたら開く前に戻す
     // （PAUSE 画面から I で開いたら PAUSE へ戻る。印の画面と同じ）
+    // ─── 枝の図（B／上の帯の B: BRANCHES／PAUSE の BRANCHES）───
+    // 枝のある試合（data.branches／data.branch）の木を、時間を横軸にした線で見せる。一番上が元の試合で、
+    // 枝は分かれた時刻から親の線の下へ伸びる。今見ているものと、元の試合からそこまでの道を色で分ける。
+    // 選んだ枝へは、元の試合から順につなぎ直して（replayBranchFull）飛ぶ。印の画面の B（子・親だけ）とは別に、
+    // 兄弟・いとこ・孫へも 1 回で行ける。開いている間は止める（RULES と同じ）
+    _brHas(p) {
+        return !!(p && p.data && (p.data.branch || (Array.isArray(p.data.branches) && p.data.branches.length)));
+    },
+
+    _showBranchesBtn(p) {
+        const b = document.getElementById('replay-branches-btn');
+        if (b) b.style.display = this._brHas(p) ? '' : 'none';
+    },
+
+    _brOpen() {
+        const o = document.getElementById('replay-branches-overlay');
+        return !!(o && o.classList.contains('active'));
+    },
+
+    // 木の一番上（元の試合）の候補。保存先（いちばん新しい木）→ 手元に覚えている物（枝の行き来・続きを遊んだ元）の順。
+    //   手元の物は、続きを保存する前に覚えたので今の枝が入っていないことがある（葉の枝から PLAY HERE したときなど）
+    async _brRoots(p) {
+        const b = p.data.branch;
+        if (!b) return [p.data];
+        const id = b.rootId || null;
+        const out = [];
+        if (id && typeof this.findReplayData === 'function') {
+            try {
+                const d = await this.findReplayData(id);
+                if (d) out.push(d);
+            } catch (e) { /* 見つからない */ }
+        }
+        const near = (this._branchStack || []).concat([this._branchParent, this.backTo && this.backTo.data]);
+        for (const d of near) if (d && !d.branch && d.id === id && out.indexOf(d) < 0) out.push(d);
+        return out;
+    },
+
+    // 木を上から順（深さ優先）に並べる。{ nodes: [{ node, data, path, depth, parent, name, t0, t1 }], cur }
+    //   extra: 木にまだ無い今の枝（1 本のリプレイ）。親が木にあればその下に足す
+    _brBuild(root, curId, extra) {
+        const nodes = [];
+        const walk = (node, data, path, depth, parent, nums) => {
+            const i = nodes.length;
+            const t0 = (node && node.branch && typeof node.branch.atMs === 'number') ? node.branch.atMs : 0;
+            nodes.push({ node, data, path, depth, parent, name: this._brName(nums), t0, t1: Math.max(t0, data.durationMs || 0) });
+            const kids = Array.isArray(data.branches) ? data.branches : [];
+            kids.forEach((k, j) => {
+                if (!k || !k.branch || typeof k.branch.atMs !== 'number') return;
+                walk(k, k, path.concat([k]), depth + 1, i, nums.concat([j + 1]));
+            });
+            // まだ木に入っていない今の枝（保存しなかった・保存に失敗した）: 親の下に仮に足す。飛ぶときは 1 本のまま使う
+            if (extra && extra.branch.parentId === data.id && !kids.some((k) => k && k.id === extra.id)) {
+                walk(extra, extra, path.concat([extra]), depth + 1, i, nums.concat([kids.length + 1]));
+            }
+        };
+        walk(null, root, [], 0, -1, []);
+        return { nodes, cur: nodes.findIndex((n) => (n.node ? n.node.id : root.id) === curId) };
+    },
+
+    // 名前: 番号だけ（1-2-1）。深い枝は後ろの 4 つだけ（…-2-1-1-3）にして、深さを横に出す。全部は title に
+    _brName(nums) {
+        if (!nums.length) return { text: 'ORIGINAL', full: 'ORIGINAL', depth: 0 };
+        const full = 'BRANCH ' + nums.join('-');
+        const text = nums.length > 5 ? '…-' + nums.slice(-4).join('-') : nums.join('-');
+        return { text, full, depth: nums.length };
+    },
+
+    async _openBranches() {
+        const p = this.player;
+        const o = document.getElementById('replay-branches-overlay');
+        const body = document.getElementById('replay-br-body');
+        if (!p || !o || !body || this._brOpen()) return;
+        if (this._marksOpen() || this._infoOpen()) return;
+        if (!this._brHas(p)) {
+            if (typeof showGlobalToast === 'function') showGlobalToast('枝がありません');
+            return;
+        }
+        const fromPause = this._pauseOpen();
+        if (fromPause) {
+            this._brBack = { pause: true, resume: this._pauseResume };
+            this._closePause(false);
+        } else {
+            this._brBack = { pause: false, resume: p.state === 'play' || (p.state === 'seek' && p.seekResume === 'play') };
+        }
+        p.pause();
+        body.textContent = '';
+        o.classList.add('active');
+        this._br = null;
+        const roots = await this._brRoots(p);
+        if (this.player !== p || !this._brOpen()) return;
+        // 今の枝が入っている木 → 無ければ親が入っている木に今の枝を仮に足す
+        let root = null, tree = null;
+        const extras = p.data.branch ? [null, p.data] : [null];
+        for (const extra of extras) {
+            for (const r of roots) {
+                const t = this._brBuild(r, p.data.id, extra);
+                if (t.cur >= 0) { root = r; tree = t; break; }
+            }
+            if (tree) break;
+        }
+        let partial = false;
+        if (!tree || tree.cur < 0) {
+            // 元の試合が見つからない（保存されていない・消した）: 今の枝から下だけ見せる
+            partial = true;
+            tree = this._brBuild(p.data, p.data.id);
+            tree.nodes[0].name = { text: 'THIS', full: 'THIS', depth: 0 };
+        }
+        this._br = { p, root: partial ? null : root, partial, nodes: tree.nodes, cur: tree.cur, sel: tree.cur };
+        this._brRender();
+    },
+
+    // how: 'back'（ESC・B・CLOSE。開く前に戻す）／null（見終わる・枝へ飛ぶとき。何もしない）
+    _closeBranches(how) {
+        const o = document.getElementById('replay-branches-overlay');
+        if (!o || !o.classList.contains('active')) return;
+        o.classList.remove('active');
+        if (document.activeElement && o.contains(document.activeElement)) document.activeElement.blur();
+        const back = this._brBack;
+        this._brBack = null;
+        this._br = null;
+        if (how !== 'back' || !back || !this.player) return;
+        if (back.pause) {
+            this._openPause('replay-pause-branches');
+            this._pauseResume = back.resume;
+        } else if (back.resume) {
+            this.player.play();
+        }
+    },
+
+    _brRender() {
+        const br = this._br;
+        const body = document.getElementById('replay-br-body');
+        if (!br || !body) return;
+        const { nodes, cur, p } = br;
+        const sub = document.getElementById('replay-br-sub');
+        if (sub) sub.textContent = `${nodes.length - 1} BRANCH${nodes.length - 1 === 1 ? '' : 'ES'}` + (br.partial ? '（元の試合が見つかりません。この枝から下だけ）' : '');
+        // 元の試合から今見ているものまでの道
+        const onPath = new Set();
+        for (let i = cur; i >= 0; i = nodes[i].parent) onPath.add(i);
+        const tMax = Math.max(1, ...nodes.map((n) => n.t1));
+        const x = (t) => (100 * Math.max(0, Math.min(tMax, t)) / tMax) + '%';
+        body.textContent = '';
+        const wrap = document.createElement('div');
+        wrap.className = 'replay-br-wrap';
+        wrap.style.setProperty('--rows', nodes.length);
+        const track = document.createElement('div');
+        track.className = 'replay-br-track';
+        nodes.forEach((n, i) => {
+            const res = (() => { try { return (typeof replaySummary === 'function') ? replaySummary(n.data).result : ''; } catch (e) { return ''; } })();
+            const row = document.createElement('div');
+            row.className = 'replay-br-row' + (i === br.sel ? ' is-sel' : '') + (i === cur ? ' is-cur' : '') + (onPath.has(i) ? ' is-path' : '');
+            row.style.setProperty('--i', i);
+            row.dataset.i = i;
+            const name = document.createElement('span');
+            name.className = 'replay-br-name';
+            name.title = n.name.full;
+            const label = document.createElement('span');
+            label.className = 'replay-br-label';
+            label.textContent = n.name.text + ((n.node && n.node.star) ? ' ★' : '');
+            name.appendChild(label);
+            if (n.name.depth > 5) {
+                const dep = document.createElement('span');
+                dep.className = 'replay-br-depth';
+                dep.textContent = '×' + n.name.depth;
+                name.appendChild(dep);
+            }
+            const info = document.createElement('span');
+            info.className = 'replay-br-info';
+            info.textContent = `${res}${res ? ' · ' : ''}${replayFmtTime(n.t0)}–${replayFmtTime(n.t1)}`;
+            row.append(name, document.createElement('span'), info);
+            if (i === cur) {
+                const tag = document.createElement('span');
+                tag.className = 'replay-br-now';
+                tag.textContent = 'NOW';
+                name.appendChild(tag);
+            }
+            row.onmousedown = (e) => e.preventDefault();
+            row.onclick = () => { if (this._br && this._br.sel === i) this._brJump(); else this._brSelect(i); };
+            wrap.appendChild(row);
+            // 線（分かれた時刻から終わりまで）と、親の線から下りる縦の線
+            const cls = (i === cur ? ' is-cur' : '') + (onPath.has(i) ? ' is-path' : '') + (i === br.sel ? ' is-sel' : '');
+            const bar = document.createElement('div');
+            bar.className = 'replay-br-bar' + cls;
+            bar.style.setProperty('--i', i);
+            bar.style.left = x(n.t0);
+            bar.style.width = `calc(${x(n.t1)} - ${x(n.t0)})`;
+            track.appendChild(bar);
+            if (n.parent >= 0) {
+                const v = document.createElement('div');
+                v.className = 'replay-br-fork' + cls;
+                v.style.left = x(n.t0);
+                v.style.setProperty('--from', n.parent);
+                v.style.setProperty('--to', i);
+                track.appendChild(v);
+            }
+            const end = document.createElement('div');
+            end.className = 'replay-br-end' + cls;
+            end.style.setProperty('--i', i);
+            end.style.left = x(n.t1);
+            track.appendChild(end);
+        });
+        // 今見ている所: 分かれる前の時刻なら、その時刻を通っている祖先の線の上に置く
+        const tNow = p.time();
+        let ci = cur;
+        while (ci > 0 && nodes[ci].parent >= 0 && tNow < nodes[ci].t0) ci = nodes[ci].parent;
+        const now = document.createElement('div');
+        now.className = 'replay-br-cursor';
+        now.style.setProperty('--i', ci);
+        now.style.left = x(tNow);
+        track.appendChild(now);
+        wrap.appendChild(track);
+        body.appendChild(wrap);
+        this._brScroll();
+    },
+
+    _brSelect(i) {
+        const br = this._br;
+        if (!br) return;
+        br.sel = Math.max(0, Math.min(br.nodes.length - 1, i));
+        const body = document.getElementById('replay-br-body');
+        if (!body) return;
+        body.querySelectorAll('.is-sel').forEach((el) => el.classList.remove('is-sel'));
+        body.querySelectorAll(`.replay-br-row[data-i="${br.sel}"]`).forEach((el) => el.classList.add('is-sel'));
+        // 線も選んだものを明るく（行と同じ --i を持つ物）
+        body.querySelectorAll('.replay-br-bar, .replay-br-end').forEach((el) => {
+            if (Number(el.style.getPropertyValue('--i')) === br.sel) el.classList.add('is-sel');
+        });
+        body.querySelectorAll('.replay-br-fork').forEach((el) => {
+            if (Number(el.style.getPropertyValue('--to')) === br.sel) el.classList.add('is-sel');
+        });
+        this._brScroll();
+    },
+
+    _brScroll() {
+        const br = this._br;
+        const body = document.getElementById('replay-br-body');
+        const row = br && body && body.querySelector(`.replay-br-row[data-i="${br.sel}"]`);
+        if (row) row.scrollIntoView({ block: 'nearest' });
+    },
+
+    // 選んだものへ飛ぶ。元の試合から順につなぎ直し、途中の親は ◀ PARENT 用に覚える。
+    //   今見ているものの祖先（元の試合・親）へは、今の枝へ分かれた所の少し前で止めて見せる（openParent と同じ）。
+    //   それ以外（子・孫・兄弟など）は、その枝が分かれた所の少し前から流す（openBranch と同じ）
+    _brJump() {
+        const br = this._br;
+        if (!br) return;
+        const { nodes, cur, sel, p } = br;
+        if (sel === cur) { this._closeBranches('back'); return; }
+        const target = nodes[sel];
+        let base = br.partial ? p.data : br.root;
+        const stack = br.partial ? (this._branchStack || []).slice() : [];
+        let full = base;
+        try {
+            for (const n of target.path) {
+                stack.push(full);
+                full = n.tail ? replayBranchFull(full, n) : n; // tail が無い＝木に仮に足した今の枝（1 本のまま）
+            }
+        } catch (e) {
+            console.warn('[replay] 枝を組み立てられませんでした', e);
+            if (typeof showGlobalToast === 'function') showGlobalToast('この枝は開けません');
+            return;
+        }
+        let opts;
+        // 祖先か: 今見ているものから親をたどって sel に着くか
+        let child = -1;
+        for (let i = cur; i >= 0; i = nodes[i].parent) {
+            if (nodes[i].parent === sel) { child = i; break; }
+        }
+        if (child >= 0) opts = { at: Math.max(0, nodes[child].t0 - REPLAY_BRANCH_LEAD_MS), speed: p.speed };
+        this._closeBranches(null);
+        this._branchStack = stack;
+        this.watch(full, this.returnPage, opts);
+    },
+
+    _brKey(e) {
+        e.stopImmediatePropagation();
+        const code = e.code;
+        if (this._pauseCodes().indexOf(code) >= 0 || code === 'KeyB') {
+            e.preventDefault();
+            if (!e.repeat) this._closeBranches('back');
+            return;
+        }
+        const br = this._br;
+        switch (code) {
+            case 'ArrowUp': case 'KeyW': e.preventDefault(); if (br) this._brSelect(br.sel - 1); return;
+            case 'ArrowDown': case 'KeyS': e.preventDefault(); if (br) this._brSelect(br.sel + 1); return;
+            case 'ArrowLeft': case 'KeyA': e.preventDefault(); if (br && br.nodes[br.sel].parent >= 0) this._brSelect(br.nodes[br.sel].parent); return;
+            case 'Enter': case 'NumpadEnter': case 'Space': e.preventDefault(); if (!e.repeat && br) this._brJump(); return;
+        }
+        if (['Tab', 'ArrowRight'].indexOf(code) >= 0) e.preventDefault();
+    },
+
     _infoOpen() {
         const o = document.getElementById('replay-info-overlay');
         return !!(o && o.classList.contains('active'));
@@ -3078,7 +3408,7 @@ const ReplayManager = {
         const o = document.getElementById('replay-info-overlay');
         const body = document.getElementById('replay-info-body');
         if (!p || !o || !body || this._infoOpen()) return;
-        if (this._marksOpen()) return;
+        if (this._marksOpen() || this._brOpen()) return;
         const fromPause = this._pauseOpen();
         if (fromPause) {
             this._infoBack = { pause: true, resume: this._pauseResume };

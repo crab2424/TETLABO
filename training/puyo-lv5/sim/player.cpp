@@ -582,6 +582,7 @@ void Player::decide(Player* opp) {
         if (gauge >= X[X_VT_WAIT_MIN_GAUGE]) { waitPlan_ = true; waitGauge_ = gauge; waitBaseQueue_ = queueSum(); }
     }
     lastReason_ = out[23];
+    evalDbg[0] = out[12]; evalDbg[1] = out[20]; evalDbg[2] = out[21]; evalDbg[3] = out[22]; evalDbg[4] = out[25];
     if (trace) {
         TraceTurn tt;
         tt.t = t_; tt.turn = stats.turns + 1; tt.mode = lastMode_;

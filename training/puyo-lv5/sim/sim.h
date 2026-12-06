@@ -246,6 +246,9 @@ public:
     int targetChain = 0;
 
     PlayerTrace* trace = nullptr;   // 分析用の記録先（nullptr=記録しない）
+    // 形勢判断の学習データ用（eval_trace.cpp）：直近の decide() の探索結果 dbg[12] dbg[20] dbg[21] dbg[22] dbg[25]
+    //   （CPU は見えない NEXT も使うので「参考」の列。source_assets/memory/mode/eval_vs/eval-vs-design.md）
+    int evalDbg[5] = {0, 0, 0, 0, 0};
 
     PlayerStats stats;
 

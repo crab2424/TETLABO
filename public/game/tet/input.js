@@ -159,6 +159,7 @@ Object.assign(Game.prototype, {
                         this.mino.x--
                         this.lastActionWasRotation = false
                         this.playSe('move')
+                        this._lockOp() // 操作ロックの回数（board.js。版 25〜）
                         acted = true
                     }
                     // DAS 計測の基準を押した時刻に揃える（_pollInput 側で
@@ -177,6 +178,7 @@ Object.assign(Game.prototype, {
                         this.mino.x++
                         this.lastActionWasRotation = false
                         this.playSe('move')
+                        this._lockOp() // 操作ロックの回数（board.js。版 25〜）
                         acted = true
                     }
                     this._lastMoveTimeRight = now
@@ -189,14 +191,14 @@ Object.assign(Game.prototype, {
             // 回転（押した瞬間のみ単発）
             if (canActNow && keys.rotateCW.codes.includes(code) && !repeat && !this._rotCWPressed) {
                 if (this.tryRotate(1)) {
-                    this.updateLowestY()
+                    this.updateLowestY(true)
                     acted = true
                 }
                 this._rotCWPressed = true
             }
             if (canActNow && keys.rotateCCW.codes.includes(code) && !repeat && !this._rotCCWPressed) {
                 if (this.tryRotate(-1)) {
-                    this.updateLowestY()
+                    this.updateLowestY(true)
                     acted = true
                 }
                 this._rotCCWPressed = true
@@ -436,6 +438,7 @@ Object.assign(Game.prototype, {
                             this.mino.x += dx
                             this.lastActionWasRotation = false; // 移動したので回転フラグを解除
                             this.playSe('move')
+                            if (!hide) this._lockOp() // 操作ロックの回数（board.js。版 25〜）
                             acted = true
                         }
                         this._setLastMoveTime(dir, now)
@@ -457,6 +460,7 @@ Object.assign(Game.prototype, {
                                     this.mino.x += dx
                                     this.lastActionWasRotation = false; // 移動したので回転フラグを解除
                                     this.playSe('move')
+                                    if (!hide) this._lockOp()
                                     acted = true
                                 }
                             } else {
@@ -539,7 +543,7 @@ Object.assign(Game.prototype, {
             if (this.keyState.rotateCW) {
                 if (!this._rotCWPressed) {
                     if (this.tryRotate(1)) {
-                        this.updateLowestY(); // キック等でY座標が下がった時のため
+                        this.updateLowestY(true); // キック等でY座標が下がった時のため
                         acted = true
                     }
                     this._rotCWPressed = true
@@ -552,7 +556,7 @@ Object.assign(Game.prototype, {
             if (this.keyState.rotateCCW) {
                 if (!this._rotCCWPressed) {
                     if (this.tryRotate(-1)) {
-                        this.updateLowestY(); // キック等でY座標が下がった時のため
+                        this.updateLowestY(true); // キック等でY座標が下がった時のため
                         acted = true
                     }
                     this._rotCCWPressed = true

@@ -50,6 +50,11 @@ def summarize(res: list[dict], la: int, lb: int) -> dict:
             "tetrises_per100": float(100 * np.sum([r[f"{s}_tetrises"] for r in res]) / pieces.sum()),
             "garbage_taken_per_game": float(np.mean([r[f"{s}_garbage_taken"] for r in res])),
         }
+        if f"{s}_tst_built" in res[0]:   # TST 形を組んだ回数（/100 手）と、形があるうちに T-spin で消せた割合（2026-11-29）
+            built = np.sum([r[f"{s}_tst_built"] for r in res])
+            side[s]["tst_built_per100"] = float(100 * built / pieces.sum())
+            side[s]["tst_used_rate"] = float(np.sum([r[f"{s}_tst_used"] for r in res]) / max(built, 1))
+            side[s]["tst_per100"] = float(100 * np.sum([r[f"{s}_tst"] for r in res]) / pieces.sum())
     return {
         "a": la, "b": lb, "games": n,
         "a_win": float(score.mean()), "ci95": [lo, hi],

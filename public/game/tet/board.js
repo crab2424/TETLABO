@@ -77,19 +77,96 @@ Object.assign(Game.prototype, {
         this.canHold = !this._spawnIhsUsed && !this._spawnNoIhs
 
         // 状態・タイマー・カウントの初期化
-        this.isGrounded = false;
-        this.lowestY = this.mino.y;
-        this.moveCount = 0;
+        this._resetLockState();
         // T-spin判定フラグのリセット
         this.lastActionWasRotation = false;
         this.lastRotUsedPoint5 = false;
 
         this._cancelLockTimer();
         this.startGravity(); // 重力をリセットして開始
+        this._lockSpawnCheck();
+    },
+
+    // ─── 操作ロック（15 回の強制固定）の規則 ───
+    // 設計 source_assets/memory/mode/tet_lock/tetlabo-tet-lock-design.md。エンジン版 25〜:
+    //   ・最下層は ブロックのいちばん下の段（24 以下は箱の原点 mino.y）
+    //   ・成功した横移動・回転を 1 つずつ数える（24 以下は接地中の操作を checkGroundState 1 回につき 1 回）
+    //   ・最下層を更新した操作は数えない（0 に戻すだけ）。その層で一度接地した後は宙の操作も数える。
+    //     接地する前でも、持ち上げる回転（床蹴り）は数える（I ミノの浮き続け。rotation.js tryRotate）
+    //   ・ソフトドロップ・重力の落下は数えない。失敗した操作は数えず、猶予も戻さない
+    //   ・出現した瞬間に接地を見る（重力の 1 マスを待たない）
+    //   ・PRACTICE の置くまで固定しない・ZONE の発動中は数えない（ZONE の終わりで 0 に戻す。tet/zone.js）
+    _lockV25() {
+        return !(this._replay && this._replay.data && (this._replay.data.engine || 0) < 25);
+    },
+
+    // 15 回の後の回転は全部のキックを 1 段下で試す・床蹴りでその層に接地した扱い（エンジン版 26〜。実機 PPT2 の J の記録 j-mino.json）
+    _lockV26() {
+        return !(this._replay && this._replay.data && (this._replay.data.engine || 0) < 26);
+    },
+
+    // 最下層の測り方（大きいほど下）
+    _lockLowY() {
+        const m = this.mino;
+        if (!this._lockV25()) return m.y;
+        let b = -Infinity;
+        for (let i = 0; i < m.blocks.length; i++) if (m.blocks[i].y > b) b = m.blocks[i].y;
+        return m.y + b;
+    },
+
+    // 出現（ホールド・盤面の入れ替え・PRACTICE のツモ替え・QUIZ も）のときの初期化
+    _resetLockState() {
+        this.isGrounded = false;
+        this.lowestY = this.mino ? this._lockLowY() : 0;
+        this.moveCount = 0;
+        this._layerTouched = false;
+        this._kickLock = false;
+        this._lockSpent = false;
+    },
+
+    // 出現した瞬間に接地を見る（版 25〜。カウントダウン中は重力の再開に任せる）
+    _lockSpawnCheck() {
+        if (this.mino && this._lockV25() && !this.isCountingDown) this.checkGroundState();
+    },
+
+    // 成功した横移動・回転を 1 つ数える（版 25〜）。lifted: 持ち上げる回転（床蹴り）だった
+    _lockOp(lifted = false) {
+        if (!this.mino || !this._lockV25()) return;
+        if (this._lockV26()) {
+            // 版 26〜: 操作の前に 15 回を使い切っていたかを覚えてから数え、最下層を見る（updateLowestY の byOp）。
+            //   床蹴り（持ち上げる回転）は積みに当たった＝その層に接地した扱い。この後の宙の操作も数える
+            this._lockSpent = this.moveCount >= 15;
+            if (!(this.practiceNoLock || this.zoneActive) && (this._layerTouched || lifted)) this.moveCount++;
+            if (lifted) this._layerTouched = true;
+            this.updateLowestY(true);
+            return;
+        }
+        if (this.updateLowestY()) return;
+        if (this.practiceNoLock || this.zoneActive) return;
+        if (this._layerTouched || lifted) this.moveCount++;
+    },
+
+    // そろった段（消える前）と各列のブロックの種類。固定した瞬間に 1 回だけ呼ぶ（消去エフェクト用）
+    _fxFullRows() {
+        const byRow = new Map();
+        for (const b of this.field.blocks) {
+            if (b.y < 0 || b.y >= ROWS_COUNT) continue;
+            let r = byRow.get(b.y);
+            if (!r) { r = new Array(COLS_COUNT).fill(-1); byRow.set(b.y, r); }
+            r[b.x] = b.type;
+        }
+        const rows = [];
+        for (const [y, types] of byRow) {
+            if (types.every((t) => t >= 0)) rows.push({ y, types });
+        }
+        return rows;
     },
 
     // ミノを即座に固定する共通処理
     secureMino(viaHardDrop = false) {
+        // 置いた回数（CPU が決めた手の世代。固定猶予・15 回の固定で CPU の操作の途中に置かれたら、残りの手を捨てる。
+        // cpu/tet/cpu_zone.js boardEpoch）
+        this._lockSerial = (this._lockSerial || 0) + 1;
         // ZONE の発動中か（この手の消去は「底へ移す」。tet/zone.js）
         const inZone = !!this.zoneActive;
         let isAllOutside = this.mino.blocks.every(block => (block.y + this.mino.y) < 0);
@@ -108,6 +185,9 @@ Object.assign(Game.prototype, {
         this.playSe(viaHardDrop ? 'lock_hard' : 'lock');
 
         const renForCalc = this.ren; // ★ぷよ用火力計算のために加算前のRENを保持
+
+        // 消去エフェクト用に、消える前のそろった段を写す（見た目だけ。ZONE の発動中は底へ移すだけなので出さない。core/clear_fx.js）
+        const fxRows = (!inZone && typeof ClearFx === 'function' && ClearFx.allowed(this)) ? this._fxFullRows() : null;
 
         // ZONE の発動中は 20 段より上も見て、そろった段を底へ移す（窒息の判定より先に数える）
         const linesCleared = inZone ? this._zoneCheckLine() : this.field.checkLine()
@@ -140,6 +220,11 @@ Object.assign(Game.prototype, {
             ? (linesCleared > 0 && this._zoneIsPerfectClear())
             : (this.field.blocks.length === 0);
         const is4Lines = (linesCleared === 4);
+        if (fxRows && fxRows.length && linesCleared > 0) {
+            if (!this._fx) this._fx = new ClearFx();
+            this._fx.tetClear(fxRows, linesCleared, tSpinResult, isPerfectClear, BLOCK_SIZE, SCREEN_WIDTH);
+            this.requestRedraw();
+        }
 
         // Scoring() の戻り値として火力（段数）を受け取る
         let generatedGarbage = this.Scoring(tSpinResult, linesCleared, isPerfectClear);
@@ -454,8 +539,10 @@ Object.assign(Game.prototype, {
 
     // 接地状態をチェックし、重力と固定猶予タイマーを切り替える
     checkGroundState(actionHappened = false, wasGrounded = false) {
-        // 接地状態からの操作ならカウントを進める
-        if (actionHappened && wasGrounded) {
+        // 床蹴りの 15 回ルールで回転が埋まった → 落として固定（rotation.js tryRotate）
+        if (this._kickLock) { this._kickLockNow(); return; }
+        // 接地状態からの操作ならカウントを進める（エンジン版 24 以下。25〜は操作ごとに _lockOp が数える）
+        if (actionHappened && wasGrounded && !this._lockV25()) {
             this.moveCount++;
         }
 
@@ -468,6 +555,7 @@ Object.assign(Game.prototype, {
                     this.timer = null;
                 }
             }
+            this._layerTouched = true; // この層で接地した（版 25〜はこの後の宙の操作も数える）
 
             // ─── PRACTICE: 自由落下0のときの固定仕様（設計 §8.1）───
             // 「置くまで固定しない」＝ソフトドロップ押下中のみ固定タイマーを進め、
@@ -504,12 +592,22 @@ Object.assign(Game.prototype, {
         }
     },
 
-    // 最低Y座標を更新し、更新されたら操作回数をリセットする
-    updateLowestY() {
-        if (this.mino.y > this.lowestY) {
-            this.lowestY = this.mino.y;
+    // 最下層を更新し、更新されたら操作回数をリセットする（更新したら true。測り方は _lockLowY）
+    // byOp: 横移動・回転で下がったとき。版 26〜は、その操作の前にもう 15 回を使い切っていて（_lockSpent）接地したなら
+    //   更新せず（0 に戻さず）、続く checkGroundState で固定させる（実機 i-mino.json の group1）。
+    //   15 回目の操作で下がったときは 0 に戻る（実機 T の穴。Q1 と同じ）。重力・ソフトドロップで下がったときはいつも更新する
+    updateLowestY(byOp = false) {
+        if (!this.mino) return false;
+        const y = this._lockLowY();
+        if (y > this.lowestY) {
+            if (byOp && this._lockSpent && !this.practiceNoLock && !this.zoneActive
+                && this._lockV26() && !this.valid(0, 1)) return false;
+            this.lowestY = y;
             this.moveCount = 0; // 最低位置が更新されたら15カウントをリセット
+            this._layerTouched = false; // 新しい層ではまだ接地していない
+            return true;
         }
+        return false;
     },
 
     // 固定猶予タイマーの起動・リセット
@@ -652,9 +750,13 @@ Object.assign(Game.prototype, {
         }
         let r;
         const mino = this.mino;
+        const x0 = mino ? mino.x : 0;
         switch (type) {
             case 'hold': r = this.holdCurrentMino(); break;
-            case 'rotate': r = this.tryRotate(a); break;
+            case 'rotate':
+                r = this.tryRotate(a);
+                if (this._kickLock) { this._kickLockNow(); r = false; } // 床蹴りの 15 回ルール（rotation.js）
+                break;
             case 'move': r = a < 0 ? this.moveLeft() : this.moveRight(); break;
             case 'shift':
                 r = false;
@@ -734,6 +836,19 @@ Object.assign(Game.prototype, {
                 console.warn('[cpuAction] 知らない操作:', type);
         }
         if (this.requestRedraw) this.requestRedraw();
+        // 操作ロック（エンジン版 25〜。人と同じ規則: 成功した横移動・回転を数え、操作のあとに接地を見る。
+        //   回転は tryRotate の中で数える。固定されたら CPU は手を捨てて考え直す（cpu/tet/cpu_zone.js boardEpoch）
+        if (mino && this.mino === mino && this._lockV25()) {
+            let moved = false;
+            if (type === 'move' || type === 'shift') moved = !!r;
+            else if (type === 'stepToX') moved = mino.x !== x0;
+            else if (type === 'warp') moved = true;
+            if (moved) this._lockOp();
+            if (type === 'teleport') this.updateLowestY();
+            if (moved || type === 'teleport' || ((type === 'rotate' || type === 'softDrop' || type === 'softDropQuiet') && r)) {
+                this.checkGroundState(true);
+            }
+        }
         return r;
     },
 });

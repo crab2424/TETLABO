@@ -22,7 +22,7 @@ constexpr int THIDDEN = 5;
 constexpr int TET_W_LEN = 33;        // 旧 lv5（sim/frozen/cpu5_v1.cpp）の weightsArray
 constexpr int TET_W_LEN5 = 47;       // 新 lv5（本番 cpu5.js onMinoSpawned の weightsArray。[33..] は地形強化 T1〜T6）
 constexpr int TET_W_LEN4 = 24;       // cpu4.js の weightsArray
-constexpr int TET_W_LEN6 = 39;       // 本番 cpu6.js の weightsArray（2026-10-27 から main の版）
+constexpr int TET_W_LEN6 = 40;       // 本番 cpu6.js の weightsArray（2026-10-27 から main の版。[39] holeWellMask）
 constexpr int TET_W_LEN6B = 55;      // 強化版 lv6（凍結。[39..] は B1〜B9 lv6-boost-design.md §3、[50..51] 相殺外し、[52..54] REN 偏重の是正・PC lv6-style-design.md）
 constexpr int TET_W_MAX = 96;        // TetPlayer::weights の枠（レベルごとの長さは tetWeightsLen）
 constexpr int TET_OUT_LEN = 43;      // searchBestMoveWasm の outResult
@@ -80,6 +80,7 @@ void cpuSearchLv6(const uint8_t board[250], int cur, int hold, const int next[8]
 void cpuSearchLv6Ext(const uint8_t board[250], int cur, int hold, const int* next, int nNext, int canHold,
                      const int* weights, int ren, int b2b, int incoming, int width, int depth, int out[TET_OUT_LEN]);
 long long lv6NodeCount();   // main の版は数えないので 0
+bool lv6HasTstSlot(const uint16_t rows[TROWS]);   // 盤面に TST 形があるか（lv6 detectTSTSlot。打ち方の集計用）
 // 強化版 lv6（凍結。sim/tet_cpu6b.cpp）。引数は上と同じ
 void cpuSearchLv6b(const uint8_t board[250], int cur, int hold, const int next[8], int canHold,
                    const int* weights, int ren, int b2b, int incoming, int out[TET_OUT_LEN]);
@@ -103,6 +104,8 @@ void cpuSearchLv6n(const uint8_t board[250], const int* queue, int nQueue, int h
 void cpuSearchLv6n2(const uint8_t board[250], const int* queue, int nQueue, int hold, int bagAfter, int b2b, int ren,
                     int incoming, const int* weights, int nWeights, int width, int depth, int thinkMs, const int* ctx,
                     int ctxLen, int* out, int outLen);
+// ctx の「相手」の盤面で estimate_threat だけを回す（形勢判断の学習データ用。sim/eval_trace.cpp）。out は 160 個
+void cpuThreatLv7(const int* ctx, int ctxLen, int threatWidth, int threatMs, int renWidth, int renMs, int* out160);
 constexpr int TET_LV7_CTX_MAX = 19 + 4 * 16 + 250;   // lv7_wasm.cpp parse_ctx の並び（予告は 16 件まで）
 constexpr int TET_LV7_OUT_LEN = 176;   // [160..175] は D0 の記録（lv7-dodge-design.md。本番の worker は 160 なので計算しない）
 const int* lv6nDefaultWeights();
@@ -173,6 +176,8 @@ struct TetStats {
     long long nodes = 0;                          // 探索で展開したノード数（lv6・clys。lv6-learning-design.md Phase 0）
     // lv6n：探索が予測した T-spin の種類（消去ありの手だけ）と、ゲームが判定した種類が違った回数（Phase 1 の確認用）
     int tsPred = 0, tsPredMiss = 0, tsUnpred = 0;
+    // TST 形（lv6 detectTSTSlot）：組んだ回数（無い→有るに変わった手）・形があった手の数・形があるうちに T-spin で消した回数（2026-11-29）
+    int tstBuilt = 0, tstPieces = 0, tstUsed = 0;
 };
 
 class TetPlayer {
@@ -290,6 +295,7 @@ private:
     std::vector<Decision> pending_;
     uint16_t pcExpected_[TROWS];
     double thinkRef_ = 0;                // 探索を始めた時刻（直前の設置・HOLD）
+    bool tstOn_ = false;                 // 直前の手の後に TST 形があったか
     int predTs_ = -1;                    // lv6n が予測したこの手の T-spin（0/1/2、-1=予測なし）
     int spikeRun_ = 0;
     int clearRun_ = 0;   // 続いている消去の数（REN の長さの集計用）
