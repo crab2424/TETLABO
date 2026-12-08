@@ -86,7 +86,12 @@ Object.assign(PuyoGame.prototype, {
         this._stopTimer();
         this._stopCountdownDas(); // ★ カウントダウン用DASループが残っていれば止める
         this._removeKeyHandlers();
-        this._destroyChainTextEl(); // ★ 連鎖文字の永続要素をDOMから完全に除去（リーク防止）
+        // ★ 連鎖文字の永続要素をDOMから完全に除去（リーク防止）。
+        //    決着時の停止（keepCanvas=true）では残す: 出ていた連鎖の 1 段を最後まで流すため（engine.js _stepFinishFx）
+        if (!keepCanvas) {
+            this._destroyChainTextEl();
+            this._finFxOff = true;
+        }
         // ★ keepCanvas=true または versus終了演出中フラグが立っているとき、
         //    キャンバスをクリアせず描画ループも止めない（勝者側の盤面・NEXTを残すため）
         //    また state も gameover のまま維持し、_loop() の描画継続条件を保つ
@@ -291,6 +296,8 @@ Object.assign(PuyoGame.prototype, {
         this.isAllClear = false; // ★ 全消し表示フラグをリセット
 
         this._versusFinishing = false; // ★ versus終了演出中フラグをリセット
+        this._finFxLast = null;        // 決着後の連鎖の流し切り（engine.js _stepFinishFx）
+        this._finFxOff = false;
 
         this._dasDir = 0;
         this._dasTimer = 0;

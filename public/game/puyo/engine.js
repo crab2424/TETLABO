@@ -183,6 +183,9 @@ Object.assign(PuyoGame.prototype, {
                     this._drainInput();
                     this._runCpu();
                     this._updateDAS(dt);
+                } else if (continueForVersus) {
+                    // 決着後（終了演出中）: 出ていた連鎖の 1 段だけ見た目として最後まで流す
+                    this._stepFinishFx();
                 }
                 // ★ gameover中は _update をスキップして描画のみ行う
             };
@@ -555,6 +558,37 @@ Object.assign(PuyoGame.prototype, {
     _animDt(dt) {
         const s = this.vsPuyoSpeed;
         return (s > 0 && s !== 1) ? dt * s : dt;
+    },
+
+    // 決着の後（VERSUS・ONLINE の終了演出中。_loop の continueForVersus）に毎フレーム呼ぶ。
+    // 決着した瞬間に出ていた連鎖の 1 段（点滅 → 消える → 連鎖文字が上がって消える）だけを見た目として最後まで流す。
+    // 落下・次の段・点数・おじゃまの送り（_resolveTetAttack・相殺）には進まない。試合の時計は止まっているので実時間で進める。
+    // stop()（keepCanvas なし）でページを離れたら _finFxOff で止める（連鎖文字を作り直さない）
+    _stepFinishFx() {
+        if (this._finFxOff) return;
+        const now = performance.now();
+        const last = this._finFxLast;
+        this._finFxLast = now;
+        if (last == null) return;
+        const adt = this._animDt(Math.min(100, Math.max(0, now - last)));
+        if (this._gs === 'erasing' && this._erasingCells) {
+            this._eraseTimer += adt;
+            if (this._eraseTimer < PConfig.eraseMs) return;
+            this._applyErase(); // 盤面から消す＋消去エフェクト（点数は消える前に数え済み）
+            this._gs = 'eraseWait';
+            this.eraseWaitTimer = 0;
+            if (this.pendingChainGroups) {
+                this._prepareChainTextDOM(this.pendingChainGroups);
+                this.pendingChainGroups = null;
+                this.playSe('puyo_chain' + Math.min(this.chainCount, 7));
+            }
+        } else if (this._gs === 'eraseWait' && this.chainTextInfo) {
+            this.eraseWaitTimer += adt;
+            if (this.eraseWaitTimer >= PConfig.eraseWaitMs) {
+                this.eraseWaitTimer = PConfig.eraseWaitMs;
+                this._clearChainTextDOM();
+            }
+        }
     },
 
     // 連鎖縛りが有効で、いまの連鎖が縛り未満なら true（vsChainMin: 0/未定義=OFF）。

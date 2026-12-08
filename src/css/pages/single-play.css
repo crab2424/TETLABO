@@ -12,14 +12,16 @@
 
 /* シングル・対戦のリザルト: 左＝今までの項目とボタン（.result-main）、右＝DETAIL（core/result_detail.js）。
    DETAIL が空のときは左だけ＝今までと同じ見た目。狭い画面では準備画面と同じく zoom で縮める */
-#result-container.result-split {
+#result-container.result-split,
+#replay-result-container.result-split {
   flex-direction: row;
   align-items: flex-start;
   justify-content: center;
   gap: 40px;
   width: auto;
 }
-#result-container.result-split.has-detail {
+#result-container.result-split.has-detail,
+#replay-result-container.result-split.has-detail {
   width: 900px;
   zoom: clamp(0.35, calc((100vw - 32px) / 900px), 1);
   padding-bottom: 24px;
@@ -95,7 +97,8 @@
   opacity: 0.35;
 }
 @media (max-width: 720px) {
-  #result-container.result-split.has-detail {
+  #result-container.result-split.has-detail,
+  #replay-result-container.result-split.has-detail {
     flex-direction: column;
     align-items: center;
     width: 420px;
@@ -106,7 +109,8 @@
 
 #result-title,
 #versus-result-title,
-#quiz-result-title {
+#quiz-result-title,
+#replay-result-title {
   font-family: "Orbitron", monospace;
   font-size: 40px;
   font-weight: 900;
@@ -158,7 +162,8 @@
   animation: result-appear 0.4s ease-out both;
 }
 
-#result-stats {
+#result-stats,
+#replay-result-stats {
   width: 100%;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
@@ -197,12 +202,14 @@
   font-size: 22px;
 }
 /* 対戦リザルトの HANDICAP（YOU +1 (133%) / CPU ±0 (100%)）は長いので小さく 1 行に */
-#versus-result-handicap {
+#versus-result-handicap,
+#replay-result-handicap {
   font-size: 15px;
   white-space: nowrap;
 }
 
-#result-buttons {
+#result-buttons,
+#replay-result-buttons {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -211,13 +218,16 @@
 }
 
 /* 対戦リザルト: ボタンまで 1 画面に収まるよう、項目の間を詰めて MODE SELECT / MAIN MENU を 1 行に */
-#versus-result-page .result-main {
+#versus-result-page .result-main,
+#replay-result-overlay.is-versus .result-main {
   gap: 24px;
 }
-#versus-result-page .result-stat-row {
+#versus-result-page .result-stat-row,
+#replay-result-overlay.is-versus .result-stat-row {
   padding: 12px 28px;
 }
-#versus-result-page .result-detail {
+#versus-result-page .result-detail,
+#replay-result-overlay.is-versus .result-detail {
   margin-top: 56px;
 }
 .result-btn-pair {

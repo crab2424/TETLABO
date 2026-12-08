@@ -2317,6 +2317,25 @@ const ReplayManager = {
                 if (typeof switchPage === 'function') switchPage('main-menu');
             },
         };
+        // END のリザルト画面のボタン（PAUSE の同じボタンと同じ動き）
+        pauseActions['replay-result-again'] = pauseActions['replay-pause-again'];
+        pauseActions['replay-result-marks'] = pauseActions['replay-pause-marks'];
+        pauseActions['replay-result-branches'] = pauseActions['replay-pause-branches'];
+        pauseActions['replay-result-here'] = pauseActions['replay-pause-here'];
+        pauseActions['replay-result-exit'] = pauseActions['replay-pause-exit'];
+        pauseActions['replay-result-mainmenu'] = pauseActions['replay-pause-mainmenu'];
+        pauseActions['replay-result-save'] = async () => {
+            const p = this.player;
+            const b = $('replay-result-save');
+            if (!p || !this.saveReplay) return;
+            const it = await this.saveReplay(p.data);
+            if (it && b) {
+                b.disabled = true;
+                const lb = b.querySelector('.replay-result-save-label');
+                if (lb) lb.textContent = '✓ SAVED';
+            }
+            if (window.FocusNav) window.FocusNav.refresh();
+        };
         for (const id in pauseActions) {
             const b = $(id);
             if (b) { b.onmousedown = (e) => e.preventDefault(); b.onclick = pauseActions[id]; }
@@ -2396,6 +2415,8 @@ const ReplayManager = {
             }
             if (menu) {
                 if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS', 'Enter', 'NumpadEnter', 'Space'].indexOf(e.code) >= 0) return;
+                // END のリザルト画面: ← → はボタンの間の移動（EXIT / MAIN MENU が横並び。focus_nav.js）
+                if (this._resultOpen() && ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].indexOf(e.code) >= 0) return;
                 if (['ArrowLeft', 'ArrowRight', 'BracketLeft', 'BracketRight', 'Comma', 'Period'].indexOf(e.code) >= 0) this._closePause(false);
                 else if (e.code !== 'KeyH' && e.code !== 'KeyM' && e.code !== 'KeyI' && e.code !== 'KeyB' && this._restartCodes().indexOf(e.code) < 0) {
                     e.stopImmediatePropagation();
@@ -2436,8 +2457,13 @@ const ReplayManager = {
     },
 
     // ─── PAUSE 画面（UI 設計書 §5）───
+    // END のリザルト画面（_openResult）も PAUSE と同じ扱い（開閉・キー・印や枝の画面から戻る先）
     _pauseOpen() {
         const o = document.getElementById('replay-pause-overlay');
+        return !!(o && o.classList.contains('active')) || this._resultOpen();
+    },
+    _resultOpen() {
+        const o = document.getElementById('replay-result-overlay');
         return !!(o && o.classList.contains('active'));
     },
 
@@ -2473,6 +2499,8 @@ const ReplayManager = {
         // 閉じるとき（ポーズキー）は開く前の状態に戻す。再生中だったら続きから流す
         this._pauseResume = p.state === 'play' || (p.state === 'seek' && p.seekResume === 'play');
         p.pause();
+        // 最後まで見たところ（END）はリザルト画面の形で出す
+        if (p.state === 'end') { this._openResult(p, focusId); return; }
         const $ = (id) => document.getElementById(id);
         // 最後まで見たところ（END）: 見出しを END に、RESUME・RESTART の代わりに REPLAY AGAIN
         const atEnd = p.state === 'end';
@@ -2486,13 +2514,7 @@ const ReplayManager = {
         if (marks) marks.style.display = this._marksOf(p).length ? '' : 'none';
         const branches = $('replay-pause-branches');
         if (branches) branches.style.display = this._brHas(p) ? '' : 'none';
-        // PLAY HERE: VERSUS の続きは止めた所（シーク中・カウントダウン・決着の所以外）からだけ
-        let why = '';
-        if (p.state === 'desync') why = 'ずれた所からは遊べません';
-        else if ((p.ended || p.state === 'end') && !p.clipCut) why = '終わった所からは遊べません'; // 途中で切ったクリップの終わりからは遊べる
-        else if (p.data.mode === 'versus' && p.state === 'seek') why = 'シーク中は遊べません（止まってから押してください）';
-        else if (p.data.mode === 'versus' && (p.state !== 'pause' || !p.canGoLive(true))) why = 'ここからは遊べません（カウントダウン・ポーズ・決着の所）';
-        else if (p.data.mode === 'zone') why = 'ZONE はまだ PRACTICE で遊べません';
+        const why = this._hereBlockReason(p);
         const here = $('replay-pause-here');
         if (here) here.disabled = !!why;
         const note = $('replay-pause-here-note');
@@ -2512,6 +2534,143 @@ const ReplayManager = {
             }
         }
         o.classList.add('active');
+    },
+
+    // PLAY HERE を押せない理由（押せるときは ''）。VERSUS の続きは止めた所（シーク中・カウントダウン・決着の所以外）からだけ
+    _hereBlockReason(p) {
+        if (p.state === 'desync') return 'ずれた所からは遊べません';
+        if ((p.ended || p.state === 'end') && !p.clipCut) return '終わった所からは遊べません'; // 途中で切ったクリップの終わりからは遊べる
+        if (p.data.mode === 'versus' && p.state === 'seek') return 'シーク中は遊べません（止まってから押してください）';
+        if (p.data.mode === 'versus' && (p.state !== 'pause' || !p.canGoLive(true))) return 'ここからは遊べません（カウントダウン・ポーズ・決着の所）';
+        if (p.data.mode === 'zone') return 'ZONE はまだ PRACTICE で遊べません';
+        return '';
+    },
+
+    // ─── END のリザルト画面 ───
+    // 最後まで見たところ（END）で PAUSE の代わりに開く。リザルト画面（#result-page / #versus-result-page）と同じ形で
+    // 見出し・項目・右の DETAIL を出し、左の列のボタンだけリプレイ用（REPLAY AGAIN・MARKS・BRANCHES・PLAY HERE・SAVE・EXIT）。
+    // 開け閉めは PAUSE と同じ（_pauseOpen・_closePause。ESC で閉じると終わった盤面を見られる）
+    _openResult(p, focusId) {
+        const $ = (id) => document.getElementById(id);
+        const o = $('replay-result-overlay');
+        if (!o) return;
+        // 印・枝の画面から戻ったときは、そのボタンに合わせる（focus_nav.js）
+        const fromPause = { 'replay-pause-marks': 'replay-result-marks', 'replay-pause-branches': 'replay-result-branches' };
+        this._pauseFocusId = (focusId && fromPause[focusId]) || null;
+        const versus = (p.data.players || []).length > 1;
+        o.classList.toggle('is-versus', versus);
+        this._fillResult(p, versus);
+        const show = (id, on) => { const b = $(id); if (b) b.style.display = on ? '' : 'none'; };
+        show('replay-result-marks', this._marksOf(p).length > 0);
+        show('replay-result-branches', this._brHas(p));
+        // PLAY HERE: 押せるとき（途中で切ったクリップの終わりなど）だけ出す。試合の終わりからは遊べないので出さない
+        show('replay-result-here', !this._hereBlockReason(p));
+        // SAVE REPLAY: 自動保存 OFF で、まだ保存していないときだけ（app/replays.js）
+        const save = $('replay-result-save');
+        if (save) {
+            save.style.display = 'none';
+            save.disabled = false;
+            const lb = save.querySelector('.replay-result-save-label');
+            if (lb) lb.textContent = 'SAVE REPLAY';
+            if (this.needsSave) {
+                this.needsSave(p.data).then((need) => {
+                    if (!need || this.player !== p || !this._resultOpen()) return;
+                    save.style.display = '';
+                    if (window.FocusNav) window.FocusNav.refresh();
+                }).catch(() => {});
+            }
+        }
+        o.classList.add('active');
+    },
+
+    // 見出し・項目・DETAIL を書く（本番のリザルトと同じ並び。game/tet/lifecycle.js gameOver・game/puyo/engine.js _showResult・app/versus.js versusGameOver）
+    _fillResult(p, versus) {
+        const $ = (id) => document.getElementById(id);
+        const r = p.data.result || {};
+        const pl = p.data.players || [];
+        const fmt = (ms) => {
+            ms = Math.max(0, ms || 0);
+            const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), cs = Math.floor((ms % 1000) / 10);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+        };
+        const activeMs = (g) => {
+            try { return g && typeof g.getActiveMs === 'function' ? g.getActiveMs() : 0; } catch (e) { return 0; }
+        };
+        // 見出し: kind = 'win'（緑）・'lose'（赤）・それ以外は本番と同じグラデーション
+        const title = $('replay-result-title');
+        const setTitle = (text, kind) => {
+            if (!title) return;
+            title.textContent = text;
+            const color = kind === 'win' ? 'var(--success)' : (kind === 'lose' ? 'var(--danger)' : '');
+            title.style.color = color;
+            title.style.webkitTextFillColor = color;
+            title.style.background = color ? 'none' : '';
+        };
+        const stats = $('replay-result-stats');
+        if (stats) stats.innerHTML = '';
+        const row = (label, value, cls, valueId) => {
+            if (!stats) return;
+            const d = document.createElement('div');
+            d.className = 'result-stat-row' + (cls ? ' ' + cls : '');
+            const l = document.createElement('span');
+            l.className = 'result-label';
+            l.textContent = label;
+            const v = document.createElement('span');
+            v.className = 'result-value';
+            if (valueId) v.id = valueId;
+            v.textContent = String(value);
+            d.appendChild(l);
+            d.appendChild(v);
+            stats.appendChild(d);
+        };
+
+        if (versus) {
+            const g0 = p._gameOf(0), g1 = p._gameOf(1);
+            const human = pl.find((x) => x.kind === 'human');
+            const loser = r.loser !== undefined ? r.loser : r.endedBy;
+            const nameOf = (side) => (human ? (side === human.side ? 'YOU' : 'CPU') : (side === 0 ? '1P' : '2P'));
+            if (p.clipCut) setTitle('END');
+            else if (human) setTitle(loser === human.side ? 'YOU LOSE' : 'YOU WIN!', loser === human.side ? 'lose' : 'win');
+            else setTitle(loser === 0 ? '2P WIN!' : '1P WIN!', 'win');
+            // WINNER は見出しと同じなので CPU 同士のときだけ（勝った側の名前が分かる）
+            if (!human && !p.clipCut) {
+                const ws = loser === 0 ? 1 : 0;
+                const w = pl.find((x) => x.side === ws);
+                row('WINNER', `${(w && w.name) || 'CPU'} (${nameOf(ws)})`);
+            }
+            row(human ? 'YOUR SCORE' : '1P SCORE', g0 ? g0.score : 0);
+            row(human ? 'CPU SCORE' : '2P SCORE', g1 ? g1.score : 0);
+            row('MATCH TIME', fmt(Math.max(activeMs(g0), activeMs(g1))));
+            if (typeof vsBiasFromMultiplier === 'function') {
+                const [a, b] = [g0, g1].map((g) => vsBiasFromMultiplier(g ? g.vsAttackMultiplier : 1));
+                const sign = (x) => (x > 0 ? '+' + x : x < 0 ? String(x) : '±0');
+                row('HANDICAP', (a.bias === 0 && b.bias === 0)
+                    ? 'NONE'
+                    : `${nameOf(0)} ${sign(a.bias)} (${a.pct}%) / ${nameOf(1)} ${sign(b.bias)} (${b.pct}%)`, '', 'replay-result-handicap');
+            }
+            if (window.ResultDetail) window.ResultDetail.render('replay-result-detail', [g0, g1], { names: [nameOf(0), nameOf(1)], versus: true });
+            return;
+        }
+
+        const g = p.games[0];
+        if (p.clipCut) setTitle('END');
+        else if (r.clear) setTitle('CLEARED!', 'win');
+        else setTitle('GAME OVER');
+        row('SCORE', g ? g.score : 0);
+        if (g && replayRule(g) === 'puyo') {
+            row('MAX CHAIN', g.chainMax || 0);
+            row('CLEARED PUYOS', g.clearedPuyos || 0);
+            row('TIME', typeof g._formatTime === 'function' ? g._formatTime(g.elapsed || 0) : fmt(g.elapsed), 'result-stat-time');
+        } else if (g) {
+            row('LEVEL', g.level);
+            row('LINES', g.lines);
+            // SPRINT のゲームオーバーは記録なし。ほかは画面の TIME と同じ（ULTRA は残り時間）
+            const timeEl = $('time-value');
+            const time = (p.data.mode === 'sprint' && !r.clear && !p.clipCut) ? '--:--.--' : (timeEl ? timeEl.textContent : fmt(g.elapsedTime));
+            row('TIME', time, 'result-stat-time');
+            if (g.zoneEnabled) row('ZONE', `MAX ${g.zoneBest} / ${g.zoneLinesTotal} (×${g.zoneCount})`);
+        }
+        if (window.ResultDetail) window.ResultDetail.render('replay-result-detail', [g]);
     },
 
     // ─── 終了演出（UI 設計書 §8.1）───
@@ -2548,11 +2707,15 @@ const ReplayManager = {
 
     // resume: 閉じたあと再生する（ポーズキーで閉じたときの「開く前に再生していたら」）
     _closePause(resume) {
-        const o = document.getElementById('replay-pause-overlay');
-        if (!o || !o.classList.contains('active')) return;
-        o.classList.remove('active');
-        if (document.activeElement && o.contains(document.activeElement)) document.activeElement.blur();
-        if (resume && this.player) this.player.play();
+        let closed = false;
+        for (const id of ['replay-pause-overlay', 'replay-result-overlay']) {
+            const o = document.getElementById(id);
+            if (!o || !o.classList.contains('active')) continue;
+            o.classList.remove('active');
+            if (document.activeElement && o.contains(document.activeElement)) document.activeElement.blur();
+            closed = true;
+        }
+        if (closed && resume && this.player) this.player.play();
     },
 
     // ここから遊ぶ（M7c）: シングル・CPU TEST は PRACTICE へ渡す（VERSUS はその対戦の続き＝M7d）

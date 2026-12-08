@@ -103,7 +103,8 @@ export function freezePuyoGame(game: AnyGame, options: FreezeOptions = {}): void
   // ここが停止の本体。stop() 後に代入しないと keepCanvas 経路で state が 'playing' のまま残る。
   game.state = "gameover";
   game.isPaused = true; // 参照はされないが、外から状態を見る箇所との互換のため揃える
-  game._clearChainTextDOM?.();
+  // 連鎖文字はここで消さない: 決着の瞬間に出ていた連鎖の 1 段は、終了演出中に見た目だけ最後まで流す
+  // （public/game/puyo/engine.js の _stepFinishFx。keepCanvas=false の stop() では従来どおり消える）
 }
 
 /** ルール名で振り分ける薄いラッパ。 */

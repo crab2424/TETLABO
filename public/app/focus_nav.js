@@ -1534,6 +1534,23 @@
         },
       }
     );
+    // 録画を最後まで見たとき（END）のリザルト画面（core/replay.js の _openResult）。PAUSE と同じく
+    // ポーズキーなどは replay.js が先に受ける。← → は EXIT / MAIN MENU の横並びの移動に通す
+    setupOverlayWatcher(
+      'replay-result-overlay',
+      () => $$('#replay-result-overlay #replay-result-buttons button'),
+      '.btn-primary',
+      {
+        pageCfg: {
+          initialIndex: (els) => {
+            const want = window.ReplayManager && window.ReplayManager._pauseFocusId;
+            let idx = want ? els.findIndex(b => b.id === want) : -1;
+            if (idx < 0) idx = els.findIndex(b => b.matches('.btn-primary'));
+            return idx >= 0 ? idx : 0;
+          },
+        },
+      }
+    );
 
     // ── online対戦オーバーレイ（class ではなく style.display で開閉するため watchAttr:'style'）──
     setupOverlayWatcher(

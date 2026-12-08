@@ -1162,9 +1162,16 @@ async function startQuizLevel(levelData) {
 
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
+            // ★ PUYO シングルと同じく、カウントダウン中も DAS をチャージしておく（game/puyo/lifecycle.js start()）。
+            //    キー長押しでスタートした場合、ぷよ出現直後から（出現前カットを効かせた状態で）横移動できる。
+            //    カウントダウンは盤面の時計の予約にして、DAS のループと同じフレームで進める
+            if (pg.state !== 'idle') return;
+            pg.state = 'starting';
+            pg._startCountdownDas();
             runCountdown('countdown-overlay', 'countdown-text', () => {
+                if (pg.state !== 'starting') return;
                 pg._startGameplay();
-            }, null);
+            }, null, undefined, false, pg.clock);
         });
 
     } else {

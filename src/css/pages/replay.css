@@ -784,8 +784,41 @@ body:has(#replay-branches-overlay.active) .puyo-chain-text {
   color: var(--text-dim);
 }
 /* puyo の連鎖文字はポーズの幕より上に出るので隠す（pause.css と同じ） */
-body:has(#replay-pause-overlay.active) .puyo-chain-text {
+body:has(#replay-pause-overlay.active) .puyo-chain-text,
+body:has(#replay-result-overlay.active) .puyo-chain-text {
   visibility: hidden;
+}
+
+/* 再生が最後まで行ったとき（END）の画面（core/replay.js の _openResult）。
+   中身の見た目はリザルト画面（single-play.css の #result-container / #result-stats / #result-buttons）と同じ。
+   盤面の上に全面で重ね、ページと同じ背景にする（ESC で閉じると盤面が見える） */
+#replay-result-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 1000;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+#replay-result-overlay.active {
+  display: flex;
+}
+#replay-result-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+  padding-top: 32px;
+  width: 420px;
+}
+#replay-result-buttons .menu-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
 }
 
 /* ─────────────────────────────────────────────
