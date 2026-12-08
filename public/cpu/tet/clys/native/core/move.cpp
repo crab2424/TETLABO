@@ -34,6 +34,7 @@ bool Placement::is_colliding(Board& board)
         if (board.is_occupied(cell_x, cell_y)) {
             return true;
         }
+        if (g_top_row >= 0 && cell_y > g_top_row) return true; // 天井（2026-12-08）
     }
 
     return false;
@@ -322,6 +323,7 @@ bool is_convex(const Board& board, const Map& map_collision)
 };
 
 // Move generation using depth first search
+i8 g_top_row = -1;
 std::vector<Placement> generate(const Board& board, piece::Type type)
 {
     std::vector<Placement> result;
@@ -434,6 +436,17 @@ std::vector<Placement> generate(const Board& board, piece::Type type)
         }
 
         return result;
+    }
+
+    // 天井（2026-12-08）: TETLABO の topLimit より上にブロックが出る位置をふさぐ。上の fast の 2 つは collision の
+    //   一番上のビットから着地を読むので、その後に入れる（lv7 core/move.cpp と同じ。fast のときミノは天井に届かない）
+    if (g_top_row >= 0) {
+        for (i8 r = 0; r < 4; ++r) {
+            i8 top = 0;
+            for (i8 i = 0; i < 4; ++i) top = std::max<i8>(top, piece::get_offset_y(type, piece::Rotation(r), i));
+            const u64 ceil = ~0ULL << (g_top_row + 1 - top);
+            for (i8 x = 0; x < 10; ++x) collision.data[r][x] |= ceil;
+        }
     }
 
     // Move generation from the starting position

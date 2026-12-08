@@ -83,6 +83,8 @@ void move_drop(Placement& piece, Map& collision);
 bool is_convex(const Board& board, const Map& map_collision);
 
 std::vector<Placement> generate(const Board& board, piece::Type type);
+// 動ける一番上の段（engine の y。2026-12-08）: TETLABO の topLimit（ふつう y=-5 → 24）。-1 = 渡されていない（従来どおり）
+extern i8 g_top_row;
 
 void expand(const Placement& piece, Map& collision, Map& visited, Map& locked, std::vector<Placement>& result);
 

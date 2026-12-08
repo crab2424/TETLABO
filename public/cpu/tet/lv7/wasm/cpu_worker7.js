@@ -17,14 +17,14 @@ let wasmReady = false;
 
 self.Module = {
     // ★再ビルドしたら ?v= を上げる（グルーjs・wasm・cpu7.js の WORKER_URLS を揃える）
-    locateFile: function(path) { return path + '?v=13'; },
+    locateFile: function(path) { return path + '?v=14'; }, // v=14: 天井を TETLABO の topLimit に合わせる（2026-12-08）
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' });
     }
 };
 
-importScripts('cpu_wasm7.js?v=13');
+importScripts('cpu_wasm7.js?v=14');
 
 const OUT_LEN = 160;       // [96..] は lv7Search2 の相手の見積もり（lv7Search は 96 まで）
 const CTX_MAX = 19 + 4 * 16 + 400;   // lv7_wasm.cpp parse_ctx の並び（相手の盤面は 40 段 = 400 個）

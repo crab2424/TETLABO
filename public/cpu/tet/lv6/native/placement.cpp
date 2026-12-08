@@ -3,6 +3,11 @@
 #include <cstring>
 #include <algorithm>
 
+// BFS の状態の表: ミノの基準点 y（内部座標）を -BFS_OFF〜BFS_H-BFS_OFF-1 まで持つ。
+//   天井がゲームの y=-20（内部 -15）まで上がったので、上へ広げた（もとは y+5・35 段。2026-12-08）
+static const int BFS_OFF = 20;
+static const int BFS_H = 55;
+
 const int KICK_I_CW[4][5][2] = {
     {{0,0}, {-2,0}, {1,0}, {-2,1}, {1,-2}},
     {{0,0}, {-1,0}, {2,0}, {-1,-2}, {2,1}},
@@ -79,10 +84,10 @@ std::vector<Placement> getAllPlacementsFrom(const Board& baseBoard, int pieceTyp
     //   スタンプが現在の generation と一致するかどうかで「今回のBFSで書き込み済みか」を判定する）。
     //   意味的にはmemsetによる全クリアと同一（int32が一周するのは実運用上あり得ない）。
     // thread_local: 学習シミュ(training/puyo-lv5)のスレッド並列用。wasm では static と同じ
-    static thread_local int visitedStamp[4][35][19];
-    static thread_local int foundStamp[4][35][19];
-    static thread_local int parentStamp[4][35][19];
-    static thread_local ParentInfo parent[4][35][19];
+    static thread_local int visitedStamp[4][BFS_H][19];
+    static thread_local int foundStamp[4][BFS_H][19];
+    static thread_local int parentStamp[4][BFS_H][19];
+    static thread_local ParentInfo parent[4][BFS_H][19];
     static thread_local int generation = 0;
     ++generation;
 
@@ -90,12 +95,12 @@ std::vector<Placement> getAllPlacementsFrom(const Board& baseBoard, int pieceTyp
     int spawnY = startY;
     int initialRot = startRot;
 
-    static thread_local BFSState bfsQueue[3000];
+    static thread_local BFSState bfsQueue[4 * BFS_H * 19]; // 状態は 1 回ずつしか入らない
     int qHead = 0, qTail = 0;
 
     bfsQueue[qTail++] = {spawnX, spawnY, initialRot, false, false};
-    if (spawnY + 5 >= 0 && spawnY + 5 < 35 && spawnX + 4 >= 0 && spawnX + 4 < 19) {
-        visitedStamp[initialRot][spawnY + 5][spawnX + 4] = generation;
+    if (spawnY + BFS_OFF >= 0 && spawnY + BFS_OFF < BFS_H && spawnX + 4 >= 0 && spawnX + 4 < 19) {
+        visitedStamp[initialRot][spawnY + BFS_OFF][spawnX + 4] = generation;
     }
 
     while(qHead < qTail) {
@@ -109,15 +114,20 @@ std::vector<Placement> getAllPlacementsFrom(const Board& baseBoard, int pieceTyp
         bool canMoveDown = isValidPlacement(baseBoard, blocks_down);
 
         if (!canMoveDown) {
-            if (curr.y + 5 >= 0 && curr.y + 5 < 35 && curr.x + 4 >= 0 && curr.x + 4 < 19) {
-                if (foundStamp[curr.rot][curr.y + 5][curr.x + 4] != generation) {
-                    foundStamp[curr.rot][curr.y + 5][curr.x + 4] = generation;
+            if (curr.y + BFS_OFF >= 0 && curr.y + BFS_OFF < BFS_H && curr.x + 4 >= 0 && curr.x + 4 < 19) {
+                if (foundStamp[curr.rot][curr.y + BFS_OFF][curr.x + 4] != generation) {
+                    foundStamp[curr.rot][curr.y + BFS_OFF][curr.x + 4] = generation;
 
                     GridBlock droppedBlocks[4];
                     for(int i=0; i<4; i++) {
                         droppedBlocks[i].x = PRECALC_MINO_BLOCKS[pieceType][curr.rot][i].x + curr.x;
                         droppedBlocks[i].y = PRECALC_MINO_BLOCKS[pieceType][curr.rot][i].y + curr.y;
                     }
+                    // ZONE の発動中: 盤面（25 段）より上にブロックが出る置き方は盤面に残せないので候補にしない
+                    //   （天井をゲームに合わせてそこへ動けるようにした後も、置き場所は従来どおり。2026-12-08）
+                    bool aboveBoard = false;
+                    for (int i = 0; i < 4; i++) if (droppedBlocks[i].y < 0) aboveBoard = true;
+                    if (!(aboveBoard && baseBoard.zone >= 0)) {
 
                     Board simBoard = baseBoard;
                     for(int i=0; i<4; i++) {
@@ -157,9 +167,9 @@ std::vector<Placement> getAllPlacementsFrom(const Board& baseBoard, int pieceTyp
                     int pathLen = 0;
                     int traceX = curr.x, traceY = curr.y, traceRot = curr.rot;
                     while(true) {
-                        if (traceY + 5 < 0 || traceY + 5 >= 35 || traceX + 4 < 0 || traceX + 4 >= 19) break;
-                        if (parentStamp[traceRot][traceY + 5][traceX + 4] != generation) break;
-                        ParentInfo& pInfo = parent[traceRot][traceY + 5][traceX + 4];
+                        if (traceY + BFS_OFF < 0 || traceY + BFS_OFF >= BFS_H || traceX + 4 < 0 || traceX + 4 >= 19) break;
+                        if (parentStamp[traceRot][traceY + BFS_OFF][traceX + 4] != generation) break;
+                        ParentInfo& pInfo = parent[traceRot][traceY + BFS_OFF][traceX + 4];
                         if (pathLen < 63) path[pathLen++] = (uint8_t)pInfo.action;
                         traceX = pInfo.x; traceY = pInfo.y; traceRot = pInfo.rot;
                     }
@@ -181,16 +191,17 @@ std::vector<Placement> getAllPlacementsFrom(const Board& baseBoard, int pieceTyp
                     p.pathLength = pathLen;
 
                     placements.push_back(p);
+                    }
                 }
             }
         }
 
         auto tryPush = [&](int nx, int ny, int nrot, bool isRot, bool isPoint5, int action) {
-            if (ny + 5 >= 0 && ny + 5 < 35 && nx + 4 >= 0 && nx + 4 < 19) {
-                if (visitedStamp[nrot][ny + 5][nx + 4] != generation) {
-                    visitedStamp[nrot][ny + 5][nx + 4] = generation;
-                    parent[nrot][ny + 5][nx + 4] = { (int8_t)curr.x, (int8_t)curr.y, (int8_t)curr.rot, (int8_t)action };
-                    parentStamp[nrot][ny + 5][nx + 4] = generation;
+            if (ny + BFS_OFF >= 0 && ny + BFS_OFF < BFS_H && nx + 4 >= 0 && nx + 4 < 19) {
+                if (visitedStamp[nrot][ny + BFS_OFF][nx + 4] != generation) {
+                    visitedStamp[nrot][ny + BFS_OFF][nx + 4] = generation;
+                    parent[nrot][ny + BFS_OFF][nx + 4] = { (int8_t)curr.x, (int8_t)curr.y, (int8_t)curr.rot, (int8_t)action };
+                    parentStamp[nrot][ny + BFS_OFF][nx + 4] = generation;
                     bfsQueue[qTail++] = {nx, ny, nrot, isRot, isPoint5};
                 }
             }

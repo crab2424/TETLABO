@@ -32,14 +32,16 @@ self.Module = {
     //   ★v=24: 先行回転・先行ホールド・ZONE の火力表と終え方（設計 §22）
     //   ★v=25: §22 の直し（出現位置をふさいで終えるのは時間切れより 2 手以上早いときだけ・終了時の火力の相殺込みで安全を見る）
     //   ★v=28: DAMAGE ON CLEAR が OFF の試合で、着弾の選び直しが消す手を安全と読む（garbageFlags。2026-11-26）
-    locateFile: function(path) { return path + '?v=30'; },
+    //   ★v=31: 天井をゲームの topLimit に合わせる（setCeilingWasm・BFS の表を上へ広げた。2026-12-08）
+    locateFile: function(path) { return path + '?v=31'; },
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' });
     }
 };
 
-importScripts('cpu_wasm6.js?v=30');  // ★ 2026-11-29 重み [39] holeWellMask 追加（ZONE 表は [40..]）／2026-11-26 searchBestMoveWasm の最後に garbageFlags（DAMAGE ON CLEAR）
+importScripts('cpu_wasm6.js?v=31');  // ★ 2026-12-08 天井をゲームに合わせる（setCeilingWasm）
+//  // ★ 2026-11-29 重み [39] holeWellMask 追加（ZONE 表は [40..]）／2026-11-26 searchBestMoveWasm の最後に garbageFlags（DAMAGE ON CLEAR）
 // （前回 v=27）  // ★ 2026-11-23 VS 設定の HOLD なし（canHold=0・holdType=-1）で先行ホールドも読まない（v2.6.2 A）
 // （前回）★再ビルドのキャッシュバスト（getAllPlacements世代スタンプ化, v=15）
 
@@ -49,6 +51,16 @@ const WEIGHTS_CAP = 96, OUT_LEN = 48;
 let boardPtr = null;
 let resultPtr = null;
 let weightsPtr = null;
+
+// 天井（2026-12-08。cpu_zone.js ceilingData）: 探索・単発評価の前に毎回渡す。来なければ従来どおり（null を渡す）
+let ceilPtr = null;
+function applyCeiling(c) {
+    if (typeof Module._setCeilingWasm !== 'function') return;
+    if (!c) { Module._setCeilingWasm(0); return; }
+    if (ceilPtr === null) ceilPtr = Module._my_malloc(4 * 16);
+    HEAP32.set(c.subarray(0, 16), ceilPtr / 4);
+    Module._setCeilingWasm(ceilPtr);
+}
 
 self.onmessage = function(e) {
     if (!wasmReady) return;
@@ -64,6 +76,7 @@ self.onmessage = function(e) {
         }
 
         HEAPU8.set(data.boardBuffer, boardPtr);
+    applyCeiling(data.ceiling);
         HEAP32.set(data.weightsArray, weightsPtr / 4);
 
         Module._evaluateSinglePlacementWasm(
@@ -99,6 +112,7 @@ self.onmessage = function(e) {
     }
 
     HEAPU8.set(data.boardBuffer, boardPtr);
+    applyCeiling(data.ceiling);
     // 前の呼び出しの火力表が残らないよう、毎回 0 で埋めてから書く
     HEAP32.fill(0, weightsPtr / 4, weightsPtr / 4 + WEIGHTS_CAP);
     HEAP32.set(data.weightsArray.subarray(0, WEIGHTS_CAP), weightsPtr / 4);

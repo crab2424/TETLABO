@@ -66,6 +66,16 @@ public:
 struct PlacementInfo { bool isFullyGrounded; int touchingCount; };
 
 bool isValidPlacement(const Board& b, const GridBlock blocks[4]);
+
+// 動ける一番上（天井。2026-12-08）: ゲームの topLimit（ふつう y=-5、ZONE の試合は y=-20）に合わせる。
+//   g_ceilY は内部座標（ゲームの y + 5）。CEIL_LEGACY のときは JS から渡されていない（古い JS・学習シミュ）ので従来どおり
+//   （ZONE の発動中は y<0 をふさがり、それ以外は y<0 を空き）。
+//   g_upper は盤面（25 段）より上、内部 y=-15〜-1（ゲームの y=-20〜-6）の各段のブロック（ビット x）。
+//   盤面にはたたんで入れてあるが、動けるかどうかはここで見る（ZONE の発動中の枠の上の積み）
+const int CEIL_LEGACY = -1000;
+const int UPPER_ROWS = 15;
+extern int g_ceilY;
+extern uint16_t g_upper[UPPER_ROWS];
 PlacementInfo calcPlacementInfo(const Board& b, const GridBlock blocks[4]);
 
 // ビットボードから列ごとの高さを算出し、cols / heights を埋め、maxHeight を返す

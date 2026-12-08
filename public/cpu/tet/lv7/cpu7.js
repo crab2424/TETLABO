@@ -10,7 +10,7 @@
 
 window.CPU7 = class {
     // ★ wasm を再ビルドしたら ?v= を上げる（cpu_worker7.js の ?v と揃える）
-    static WORKER_URLS = ['cpu/tet/lv7/wasm/cpu_worker7.js?v=13'];
+    static WORKER_URLS = ['cpu/tet/lv7/wasm/cpu_worker7.js?v=14'];
 
     // 重みの並び（engine/ai/eval.h の WEIGHT_LEN の表と同じ順。追加は必ず末尾に）
     static WEIGHT_KEYS = [
@@ -281,6 +281,8 @@ window.CPU7 = class {
         // ZONE の発動中は先頭の bit7 に印（探索が ZONE 段を消えない床として読み、枠の上の手も作る）。
         // 先頭のマス（x=0, y=-20）も ZONE の試合では埋まりうるので、ほかのレベル（cpu_zone.js stampBoard）とは別の印にする
         if (this.game.zoneActive) boardBuffer[0] |= 0x80;
+        // 天井（2026-12-08）: [1] の bit7＝ふつうの試合（y=-5 まで）、bit6＝ZONE の試合（y=-20 まで）。engine/lv7_wasm.cpp
+        boardBuffer[1] |= (window.CpuZone ? CpuZone.shortCeiling(this.game) : this.game.topLimit > -20) ? 0x80 : 0x40;
 
         // 確定 NEXT を深さぶん（HOLD が空なら1本多く使う）まで継ぎ足す。表示は先頭5個のまま、ツモの順は変わらない
         const depth = Math.max(1, Math.min(32, Math.round(this.weights.searchDepth)));

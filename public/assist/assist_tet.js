@@ -15,7 +15,7 @@
     const COLS = 10, ROWS = 20, TOP = 20;
     let topNow = -5;
     const BS = 32;                                  // 1マスのpx
-    const WORKER_URL_FALLBACK = 'cpu/tet/lv7/wasm/cpu_worker7.js?v=12'; // CPU7.WORKER_URLS[0] と同じ値（再ビルド時は揃える）
+    const WORKER_URL_FALLBACK = 'cpu/tet/lv7/wasm/cpu_worker7.js?v=14'; // CPU7.WORKER_URLS[0] と同じ値（再ビルド時は揃える）
     // CPU7 の weights.searchWidth / searchDepth / thinkMs と同じ値。重みは渡さない（空 = engine の既定値 = CPU7 の既定値）
     const BEAM_WIDTH = 256, SEARCH_DEPTH = 32, THINK_MS = 80;
     const QUEUE_MAX = 40;                           // cpu_worker7.js の QUEUE_MAX（これより長いキューは切られる）
@@ -49,6 +49,8 @@
         });
         return grid;
     }
+    // LV7 に渡す盤面: [1] の bit7＝ふつうの試合（y=-5 まで）、bit6＝ZONE の試合（y=-20 まで）。cpu7.js と同じ天井（2026-12-08）
+    const withCeiling = (grid) => { const b = Uint8Array.from(grid); b[1] |= topNow > -20 ? 0x80 : 0x40; return b; };
     const occ = (grid, x, y) => x < 0 || x >= COLS || y < topNow || y >= ROWS || grid[(y + TOP) * COLS + x] === 1;
 
     function fits(grid, type, rot, x, y) {
@@ -332,7 +334,7 @@
         while (e > st.qi + 2 && !queueValid(st.F.slice(st.qi, e), bagAfterAt(st, e))) e--;
         const res = await ask({
             type: 'calculate',
-            boardBuffer: Uint8Array.from(st.grid),
+            boardBuffer: withCeiling(st.grid),
             queue: new Int32Array(st.F.slice(st.qi, e)),
             holdType: st.canHold ? st.hold : curOf(st),
             bagAfter: bagAfterAt(st, e),

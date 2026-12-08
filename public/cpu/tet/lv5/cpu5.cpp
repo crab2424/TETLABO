@@ -118,10 +118,25 @@ public:
     }
 };
 
+// 動ける一番上（天井。2026-12-08）: ゲームの topLimit（ふつう y=-5、ZONE の試合は y=-20）に合わせる。
+//   g_ceilY は内部座標（ゲームの y + 5）。CEIL_LEGACY のときは JS から渡されていない（古い JS・学習シミュ）ので従来どおり
+//   （盤面より上は空き）。g_upper は盤面（25 段）より上、内部 y=-15〜-1（ゲームの y=-20〜-6）の各段のブロック（ビット x）。
+//   盤面にはたたんで入れてあるが、そこを動けるかどうかはここで見る（cpu/tet/cpu_zone.js ceilingData）
+const int CEIL_LEGACY = -1000;
+const int UPPER_ROWS = 15;
+int g_ceilY = CEIL_LEGACY;
+uint16_t g_upper[UPPER_ROWS] = {};
+static inline bool aboveBlocked(int x, int y) {
+    if (g_ceilY == CEIL_LEGACY) return false;
+    if (y < g_ceilY) return true;
+    return y >= -UPPER_ROWS && ((g_upper[y + UPPER_ROWS] >> x) & 1);
+}
+
 bool isValidPlacement(const Board& b, const GridBlock blocks[4]) {
     for(int i = 0; i < 4; i++) {
         const auto& blk = blocks[i];
         if(blk.x < 0 || blk.x >= COLS || blk.y >= ROWS || (blk.y >= 0 && ((b.rows[blk.y] >> blk.x) & 1))) return false;
+        if (blk.y < 0 && aboveBlocked(blk.x, blk.y)) return false; // 天井・枠の上の積み（2026-12-08）
     }
     return true;
 }
@@ -738,6 +753,11 @@ const int KICK_OTHER_CCW[4][5][2] = {
     {{0,0}, {-1,0}, {-1,1}, {0,-2}, {-1,-2}}  // 3->2
 };
 
+// BFS の状態の表: ミノの基準点 y（内部座標）を -BFS_OFF〜BFS_H-BFS_OFF-1 まで持つ。
+//   天井がゲームの y=-20（内部 -15）まで上がったので、上へ広げた（もとは y+5。2026-12-08）
+static const int BFS_OFF = 20;
+static const int BFS_H = 55;
+
 struct BFSState {
     int x, y, rot;
     bool lastActionWasRotation;
@@ -752,15 +772,15 @@ std::vector<Placement> getAllPlacements(const Board& baseBoard, int pieceType, i
     std::vector<Placement> placements;
     placements.reserve(64); 
     
-    static thread_local bool visited[4][35][19];   // thread_local: 学習シミュ(training/puyo-lv5)のスレッド並列用。wasm では static と同じ
-    static thread_local bool placementFound[4][35][19];
-    static thread_local ParentInfo parent[4][35][19];
+    static thread_local bool visited[4][BFS_H][19];   // thread_local: 学習シミュ(training/puyo-lv5)のスレッド並列用。wasm では static と同じ
+    static thread_local bool placementFound[4][BFS_H][19];
+    static thread_local ParentInfo parent[4][BFS_H][19];
     
     std::memset(visited, 0, sizeof(visited));
     std::memset(placementFound, 0, sizeof(placementFound));
     
     for(int r=0; r<4; r++) 
-        for(int y=0; y<35; y++) 
+        for(int y=0; y<BFS_H; y++) 
             for(int x=0; x<19; x++) 
                 parent[r][y][x].x = -100; 
     
@@ -782,12 +802,12 @@ std::vector<Placement> getAllPlacements(const Board& baseBoard, int pieceType, i
         if (!isValidPlacement(baseBoard, startBlocks)) return placements; 
     }
     
-    static thread_local BFSState bfsQueue[3000];
+    static thread_local BFSState bfsQueue[4 * BFS_H * 19]; // 状態は 1 回ずつしか入らない
     int qHead = 0, qTail = 0;
     
     bfsQueue[qTail++] = {spawnX, spawnY, initialRot, false, false};
-    if (spawnY + 5 >= 0 && spawnY + 5 < 35 && spawnX + 4 >= 0 && spawnX + 4 < 19) {
-        visited[initialRot][spawnY + 5][spawnX + 4] = true;
+    if (spawnY + BFS_OFF >= 0 && spawnY + BFS_OFF < BFS_H && spawnX + 4 >= 0 && spawnX + 4 < 19) {
+        visited[initialRot][spawnY + BFS_OFF][spawnX + 4] = true;
     }
 
     while(qHead < qTail) {
@@ -801,9 +821,9 @@ std::vector<Placement> getAllPlacements(const Board& baseBoard, int pieceType, i
         bool canMoveDown = isValidPlacement(baseBoard, blocks_down);
         
         if (!canMoveDown) {
-            if (curr.y + 5 >= 0 && curr.y + 5 < 35 && curr.x + 4 >= 0 && curr.x + 4 < 19) {
-                if (!placementFound[curr.rot][curr.y + 5][curr.x + 4]) {
-                    placementFound[curr.rot][curr.y + 5][curr.x + 4] = true;
+            if (curr.y + BFS_OFF >= 0 && curr.y + BFS_OFF < BFS_H && curr.x + 4 >= 0 && curr.x + 4 < 19) {
+                if (!placementFound[curr.rot][curr.y + BFS_OFF][curr.x + 4]) {
+                    placementFound[curr.rot][curr.y + BFS_OFF][curr.x + 4] = true;
                     
                     GridBlock droppedBlocks[4];
                     for(int i=0; i<4; i++) {
@@ -849,8 +869,8 @@ std::vector<Placement> getAllPlacements(const Board& baseBoard, int pieceType, i
                     int pathLen = 0;
                     int traceX = curr.x, traceY = curr.y, traceRot = curr.rot;
                     while(true) {
-                        if (traceY + 5 < 0 || traceY + 5 >= 35 || traceX + 4 < 0 || traceX + 4 >= 19) break;
-                        ParentInfo& pInfo = parent[traceRot][traceY + 5][traceX + 4];
+                        if (traceY + BFS_OFF < 0 || traceY + BFS_OFF >= BFS_H || traceX + 4 < 0 || traceX + 4 >= 19) break;
+                        ParentInfo& pInfo = parent[traceRot][traceY + BFS_OFF][traceX + 4];
                         if (pInfo.x == -100) break; 
                         if (pathLen < 63) path[pathLen++] = (uint8_t)pInfo.action; 
                         traceX = pInfo.x; traceY = pInfo.y; traceRot = pInfo.rot;
@@ -878,10 +898,10 @@ std::vector<Placement> getAllPlacements(const Board& baseBoard, int pieceType, i
         }
         
         auto tryPush = [&](int nx, int ny, int nrot, bool isRot, bool isPoint5, int action) {
-            if (ny + 5 >= 0 && ny + 5 < 35 && nx + 4 >= 0 && nx + 4 < 19) {
-                if (!visited[nrot][ny + 5][nx + 4]) {
-                    visited[nrot][ny + 5][nx + 4] = true;
-                    parent[nrot][ny + 5][nx + 4] = { (int8_t)curr.x, (int8_t)curr.y, (int8_t)curr.rot, (int8_t)action };
+            if (ny + BFS_OFF >= 0 && ny + BFS_OFF < BFS_H && nx + 4 >= 0 && nx + 4 < 19) {
+                if (!visited[nrot][ny + BFS_OFF][nx + 4]) {
+                    visited[nrot][ny + BFS_OFF][nx + 4] = true;
+                    parent[nrot][ny + BFS_OFF][nx + 4] = { (int8_t)curr.x, (int8_t)curr.y, (int8_t)curr.rot, (int8_t)action };
                     bfsQueue[qTail++] = {nx, ny, nrot, isRot, isPoint5};
                 }
             }
@@ -940,6 +960,15 @@ void* my_malloc(size_t size) { return malloc(size); }
 
 EMSCRIPTEN_KEEPALIVE
 void my_free(void* ptr) { free(ptr); }
+
+// 天井と枠の上の積みを受け取る（2026-12-08）。d[0]=ゲームの topLimit、d[1..15]=ゲームの y=-20〜-6 の各段（ビット x）。
+//   d が null なら従来どおり。探索の前に毎回呼ぶ（worker の applyCeiling）
+EMSCRIPTEN_KEEPALIVE
+void setCeilingWasm(const int* d) {
+    if (!d) { g_ceilY = CEIL_LEGACY; return; }
+    g_ceilY = d[0] + 5;
+    for (int i = 0; i < UPPER_ROWS; i++) g_upper[i] = (uint16_t)(d[1 + i] & 0x3FF);
+}
 
 struct SearchState {
     int first_action; 

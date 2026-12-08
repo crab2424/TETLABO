@@ -23,18 +23,30 @@ self.Module = {
     // SearchState(~616bytes) × 320 + Placement(~92bytes) × 80 × 各ステップ = ~200KB 超のため
     // 16MB(= 256 * 64KB pages)を確保して余裕を持たせる
     INITIAL_MEMORY: 16 * 1024 * 1024, // 16MB
+    locateFile: function(path) { return path + '?v=6'; }, // 再ビルドした .wasm のキャッシュバスト
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' }); 
     }
 };
 
-importScripts('cpu_wasm4.js?v=5');  // ★ 2026-11-17 ZONE 終了の終点・ZONE 段を除いた評価・残り手数（設計 §21）で再ビルド
+importScripts('cpu_wasm4.js?v=6');  // ★ 2026-12-08 天井をゲームに合わせる（setCeilingWasm）
+//  // ★ 2026-11-17 ZONE 終了の終点・ZONE 段を除いた評価・残り手数（設計 §21）で再ビルド
 // （前回）★ v2.2.3 I: 25行化で再ビルド
 
 let boardPtr = null;
 let resultPtr = null;
 let weightsPtr = null;
+
+// 天井（2026-12-08。cpu_zone.js ceilingData）: 探索・単発評価の前に毎回渡す。来なければ従来どおり（null を渡す）
+let ceilPtr = null;
+function applyCeiling(c) {
+    if (typeof Module._setCeilingWasm !== 'function') return;
+    if (!c) { Module._setCeilingWasm(0); return; }
+    if (ceilPtr === null) ceilPtr = Module._my_malloc(4 * 16);
+    HEAP32.set(c.subarray(0, 16), ceilPtr / 4);
+    Module._setCeilingWasm(ceilPtr);
+}
 
 self.onmessage = function(e) {
     if (!wasmReady) return;
@@ -50,6 +62,7 @@ self.onmessage = function(e) {
     }
 
     HEAPU8.set(data.boardBuffer, boardPtr);
+    applyCeiling(data.ceiling);
     HEAP32.set(data.weightsArray, weightsPtr / 4);
 
     const startTime = performance.now();

@@ -9,7 +9,7 @@ window.CPU6 = class {
     // ★ 思考用 worker の URL（CpuWorkerPool が使い回す。ロード画面の prewarm もこれを見る）。
     //   wasm を再ビルドしたらここの ?v= を上げること。
     static WORKER_URLS = [
-        'cpu/tet/lv6/wasm/cpu_worker6.js?v=30',
+        'cpu/tet/lv6/wasm/cpu_worker6.js?v=31',
     ];
     constructor(gameInstance) {
         this.game = gameInstance;
@@ -856,6 +856,7 @@ window.CPU6 = class {
         let tSpinType = this.checkTSpinAt(x, y, rot);
 
         this.worker.postMessage({
+            ceiling: window.CpuZone ? CpuZone.ceilingData(this.game) : null, // 天井（2026-12-08）
             type: 'evaluate_single',
             boardBuffer: boardBuffer,
             minoType: type,
@@ -963,6 +964,7 @@ window.CPU6 = class {
         //   探索の「着弾で天井を超えないか」の選び直しで、消す手を安全と読ませる（ビット 1）
         const garbageFlags = (this.game.isVersusMode && this.game.vsGarbageDamageOnClear === false) ? 1 : 0;
         this.worker.postMessage({
+            ceiling: window.CpuZone ? CpuZone.ceilingData(this.game) : null, // 天井（2026-12-08）
             type: 'calculate',
             garbageFlags,
             boardBuffer: boardBuffer,

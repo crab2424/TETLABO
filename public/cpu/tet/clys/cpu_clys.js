@@ -8,7 +8,7 @@
 
 window.CPUClys = class {
     // ★ wasm を再ビルドしたら ?v= を上げる（cpu_worker_clys.js の ?v と揃える）
-    static WORKER_URLS = ['cpu/tet/clys/wasm/cpu_worker_clys.js?v=1'];
+    static WORKER_URLS = ['cpu/tet/clys/wasm/cpu_worker_clys.js?v=2'];
 
     constructor(gameInstance) {
         this.game = gameInstance;
@@ -126,6 +126,8 @@ window.CPUClys = class {
             const by = b.y + 5;
             if (by >= 0 && by < 25 && b.x >= 0 && b.x < 10) boardBuffer[by * 10 + b.x] = 1;
         });
+        // 天井（2026-12-08）: ふつうの試合（y=-5 まで）なら [1] の bit7。探索がそこより上へ逃げるキックを使わない（native/clys_wasm.cpp）
+        if (window.CpuZone ? CpuZone.shortCeiling(this.game) : this.game.topLimit > -20) boardBuffer[1] |= 0x80;
 
         // current＋内部 NEXT 全部（bag を戻すのに全部使う）。探索に渡すのは先頭 1+nextCount 本
         const queue = [mino.type];

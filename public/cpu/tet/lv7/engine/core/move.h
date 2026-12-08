@@ -97,6 +97,9 @@ bool is_convex(const Board& board, const Map& map_collision);
 //   立っている間は ①LOCK_HEIGHT_LUT（全ブロック枠外＝Lock Out の手を作らない決まり）を外す
 //   ②盤面の上限（engine の y=39＝TETLABO の y=-20）より上へ出る位置をふさぐ。下がっているときは今までと全く同じ
 extern bool g_zone_rules;
+// 動ける一番上の段（engine の y。2026-12-08）: TETLABO の topLimit に合わせる。-1 = 渡されていない（学習シミュ・古い JS）
+//   ので従来どおり（ZONE の発動中だけ y=39 でふさぐ）。ふつうの試合は 24（TETLABO の y=-5）、ZONE の試合は 39（y=-20）
+extern i8 g_top_row;
 
 std::vector<Placement> generate(const Board& board, piece::Type type);
 

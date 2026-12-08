@@ -29,6 +29,16 @@ void* my_malloc(size_t size) { return malloc(size); }
 EMSCRIPTEN_KEEPALIVE
 void my_free(void* ptr) { free(ptr); }
 
+// 動ける一番上（天井）と枠の上の積みを受け取る（2026-12-08。board.h g_ceilY）。
+//   d[0]=ゲームの topLimit（-5 / ZONE の試合は -20）、d[1..15]=ゲームの y=-20〜-6 の各段のブロック（ビット x）。
+//   d が null なら従来どおり（JS が渡さないときと学習シミュ）。探索・単発評価の前に毎回呼ぶ（cpu_worker6.js）
+EMSCRIPTEN_KEEPALIVE
+void setCeilingWasm(const int* d) {
+    if (!d) { g_ceilY = CEIL_LEGACY; return; }
+    g_ceilY = d[0] + 5;
+    for (int i = 0; i < UPPER_ROWS; i++) g_upper[i] = (uint16_t)(d[1 + i] & 0x3FF);
+}
+
 // ─────────────────────────────────────────────
 // ★ v2.2.3 I: 致死判定と致死ペナルティ（自滅対策）
 //   実機(game/tet/board.js)の死亡条件:

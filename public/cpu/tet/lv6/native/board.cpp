@@ -1,12 +1,24 @@
 #include "board.h"
 
+int g_ceilY = CEIL_LEGACY;
+uint16_t g_upper[UPPER_ROWS] = {};
+
 bool isValidPlacement(const Board& b, const GridBlock blocks[4]) {
     for(int i = 0; i < 4; i++) {
         const auto& blk = blocks[i];
         if(blk.x < 0 || blk.x >= COLS || blk.y >= ROWS || (blk.y >= 0 && ((b.rows[blk.y] >> blk.x) & 1))) return false;
-        // ZONE の発動中: 探索の盤面（25 段＝枠の上 5 段まで）より上はふさがっている扱い。実機は枠の上 20 段まで
-        //   動けるが、ここより上に置いた手は盤面に残せない（先行回転・キックで上がる手。§22）
-        if (blk.y < 0 && b.zone >= 0) return false;
+        if (blk.y < 0) {
+            if (g_ceilY == CEIL_LEGACY) {
+                // 従来（JS から天井が来ない）: ZONE の発動中は盤面（25 段）より上をふさがり扱い
+                if (b.zone >= 0) return false;
+            } else {
+                // ゲームと同じ天井と、枠の上の積み。ZONE の発動中も枠の上 20 段まで動ける（キックの選ばれ方を
+                //   ゲームと合わせる。ここをふさぐと、ゲームでは上へ逃げるキックが通るのに探索は下のキックを選び、
+                //   入らない場所へ入れると読んでいた。録画 20261208-1456 の L）。置き場所に残せるかは placement.cpp で見る
+                if (blk.y < g_ceilY) return false;
+                if (blk.y >= -UPPER_ROWS && ((g_upper[blk.y + UPPER_ROWS] >> blk.x) & 1)) return false;
+            }
+        }
     }
     return true;
 }

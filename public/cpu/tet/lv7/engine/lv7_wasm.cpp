@@ -8,6 +8,7 @@
 // 座標: TETLABO は y=-20（動ける最上段。ZONE の試合だけ使う。ふだんは -5）〜19（床）、
 //       盤面バッファは (y+20)*10+x の 400 個（BOARD_CELLS）。engine は y=0 が床の列ビットボード。engine の y = 19 − TETLABO の y。
 //       自分の盤面の先頭 [0] は bit0 が中身、bit7（0x80）が ZONE の発動中の印（cpu7.js が付ける）
+//       [1] の bit7／bit6 は天井（ふつうの試合 y=-5 ／ ZONE の試合 y=-20。2026-12-08）
 // ミノ番号: TETLABO I0 O1 T2 J3 L4 S5 Z6 ／ engine I0 J1 L2 O3 S4 T5 Z6
 // ─────────────────────────────────────────────
 
@@ -482,6 +483,9 @@ void search(
     const double start = beam::now_ms();
 
     for (i32 i = 0; i < outLen; ++i) out[i] = 0;
+    // 天井（2026-12-08。cpu7.js）: [1] の bit7＝ふつうの試合（TETLABO の y=-5 まで）、bit6＝ZONE の試合（y=-20 まで）。
+    //   どちらも無ければ従来どおり（core/move.cpp g_top_row）。相手の見積もりも同じ試合なので同じ天井
+    move::g_top_row = (board[1] & 0x80) ? i8(24) : ((board[1] & 0x40) ? i8(39) : i8(-1));
     // HOLD なしの試合か（欄 [3] のビット 2。cpu7.js weightsArray）。相手の見積もり（make_threat）より前に入れる
     beam::g_no_hold = nWeights >= eval::WEIGHT_LEN + 12 && weights[eval::WEIGHT_LEN] == 7777
                       && (weights[eval::WEIGHT_LEN + 3] & 2) != 0;

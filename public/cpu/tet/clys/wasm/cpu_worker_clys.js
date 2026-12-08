@@ -17,14 +17,14 @@ let wasmReady = false;
 
 self.Module = {
     // ★再ビルドしたら ?v= を上げる（グルーjs・wasm・cpu_clys.js の WORKER_URLS を揃える）
-    locateFile: function(path) { return path + '?v=1'; },
+    locateFile: function(path) { return path + '?v=2'; }, // v=2: 天井を TETLABO の topLimit に合わせる（2026-12-08）
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' });
     }
 };
 
-importScripts('cpu_wasm_clys.js?v=1');
+importScripts('cpu_wasm_clys.js?v=2');
 
 const OUT_LEN = 96;
 const QUEUE_MAX = 16;

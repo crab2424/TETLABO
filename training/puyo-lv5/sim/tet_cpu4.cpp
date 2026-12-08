@@ -16,12 +16,14 @@
 
 #define my_malloc          tetcpu4_my_malloc
 #define my_free            tetcpu4_my_free
+#define setCeilingWasm     tetcpu4_setCeilingWasm
 #define searchBestMoveWasm tetcpu4_searchBestMoveWasm
 namespace tetcpu4 {
 #include "../../../public/cpu/tet/lv4/cpu4.cpp"
 }
 #undef my_malloc
 #undef my_free
+#undef setCeilingWasm
 #undef searchBestMoveWasm
 
 #include "tet.h"

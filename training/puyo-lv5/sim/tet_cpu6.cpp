@@ -21,6 +21,7 @@
 
 #define my_malloc                   tetcpu6_my_malloc
 #define my_free                     tetcpu6_my_free
+#define setCeilingWasm              tetcpu6_setCeilingWasm
 #define searchBestMoveWasm          tetcpu6_searchBestMoveWasm
 #define evaluateSinglePlacementWasm tetcpu6_evaluateSinglePlacementWasm
 namespace tetcpu6 {
@@ -33,6 +34,7 @@ namespace tetcpu6 {
 }
 #undef my_malloc
 #undef my_free
+#undef setCeilingWasm
 #undef searchBestMoveWasm
 #undef evaluateSinglePlacementWasm
 

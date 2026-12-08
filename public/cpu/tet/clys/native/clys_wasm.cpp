@@ -102,9 +102,12 @@ CLYS_EXPORT void clysSearchEx(
 
     State state = State();
 
+    // 天井（2026-12-08。cpu_clys.js）: [1] の bit7＝ふつうの試合（TETLABO の y=-5 → engine の 24）。無ければ従来どおり
+    move::g_top_row = (board[1] & 0x80) ? i8(24) : i8(-1);
+
     for (i32 yi = 0; yi < 25; ++yi) {
         for (i32 x = 0; x < 10; ++x) {
-            if (board[yi * 10 + x]) {
+            if (board[yi * 10 + x] & 1) {
                 state.board[x] |= 1ULL << (24 - yi);
             }
         }

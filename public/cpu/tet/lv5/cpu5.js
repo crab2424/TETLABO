@@ -7,7 +7,7 @@ window.CPU5 = class {
     // ★ 思考用 worker の URL（CpuWorkerPool が使い回す。ロード画面の prewarm もこれを見る）。
     //   wasm を再ビルドしたらここの ?v= を上げること。
     static WORKER_URLS = [
-        'cpu/tet/lv5/cpu_worker5.js?v=7',
+        'cpu/tet/lv5/cpu_worker5.js?v=8',
     ];
     constructor(gameInstance) {
         this.game = gameInstance;
@@ -731,6 +731,7 @@ window.CPU5 = class {
         let tSpinType = this.checkTSpinAt(x, y, rot);
 
         this.worker.postMessage({
+            ceiling: window.CpuZone ? CpuZone.ceilingData(this.game) : null, // 天井（2026-12-08）
             type: 'evaluate_single',
             boardBuffer: boardBuffer,
             minoType: type,
@@ -817,6 +818,7 @@ window.CPU5 = class {
         const currentBtB = this.game.backToBack ? 1 : 0;
 
         this.worker.postMessage({
+            ceiling: window.CpuZone ? CpuZone.ceilingData(this.game) : null, // 天井（2026-12-08）
             type: 'calculate',
             boardBuffer: boardBuffer,
             currentType: mino.type,

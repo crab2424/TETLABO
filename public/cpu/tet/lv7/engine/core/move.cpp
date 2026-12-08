@@ -35,6 +35,7 @@ bool Placement::is_colliding(Board& board)
         if (board.is_occupied(cell_x, cell_y)) {
             return true;
         }
+        if (g_top_row >= 0 && cell_y > g_top_row) return true; // 天井（2026-12-08）
     }
 
     return false;
@@ -377,6 +378,7 @@ bool is_convex(const Board& board, const Map& map_collision)
 
 // Move generation using depth first search
 bool g_zone_rules = false;
+i8 g_top_row = -1;
 
 std::vector<Placement> generate(const Board& board, piece::Type type)
 {
@@ -511,11 +513,14 @@ std::vector<Placement> generate(const Board& board, piece::Type type, const Plac
     //   上の fast（全列 16 段以下）の 2 つは collision の一番上のビットから着地の高さを読むので、ふさぎはその後に入れる
     //   （先に入れると着地がすべて y=64 になり、盤面が低い ZONE の序盤で手がでたらめになる。ZONE 設計 §21）。
     //   fast のときはミノが y=39 に届かないので、ふさがなくても同じ
-    if (g_zone_rules) {
+    //   2026-12-08: ZONE の発動中に限らず、TETLABO の天井（g_top_row。ふつうの試合は y=-5、ZONE の試合は y=-20）でふさぐ。
+    //   天井がずれると、上へ逃げるキックの有無が変わって、入らない場所へ入れると読む（録画 20261208-1456 の lv6 と同じずれ）
+    const i8 top_row = g_top_row >= 0 ? g_top_row : (g_zone_rules ? i8(39) : i8(-1));
+    if (top_row >= 0) {
         for (i8 r = 0; r < 4; ++r) {
             i8 top = 0;
             for (i8 i = 0; i < 4; ++i) top = std::max<i8>(top, piece::get_offset_y(type, piece::Rotation(r), i));
-            const u64 ceil = ~0ULL << (40 - top);
+            const u64 ceil = ~0ULL << (top_row + 1 - top);
             for (i8 x = 0; x < 10; ++x) collision.data[r][x] |= ceil;
         }
     }

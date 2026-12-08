@@ -83,6 +83,25 @@ const CpuZone = (() => {
         return buf;
     }
 
+    // 探索へ渡す天井（2026-12-08。lv4〜lv6 の setCeilingWasm）: [0]=ゲームの topLimit（ふつう -5・ZONE の試合は -20）、
+    //   [1..15]=ゲームの y=-20〜-6 の各段のブロック（ビット x）。探索の盤面は 25 段で、枠の上 6 段目より上は最上段に
+    //   たたんでいるので、そこを動けるかどうかはこの表で見る。天井がずれると、上へ逃げるキックの有無が変わって
+    //   入らない場所へ入れると読む（録画 20261208-1456 の lv6 の L）
+    function ceilingData(game) {
+        const out = new Int32Array(16);
+        out[0] = (game && typeof game.topLimit === 'number') ? game.topLimit : -5;
+        const blocks = (game && game.field && game.field.blocks) || [];
+        for (const b of blocks) {
+            if (b.y >= -20 && b.y <= -6 && b.x >= 0 && b.x < 10) out[b.y + 21] |= 1 << b.x;
+        }
+        return out;
+    }
+
+    // 天井がふつう（y=-5）か。lv7・CLYS（40 段・25 段の列ビットボード）は高さだけを印で渡す
+    function shortCeiling(game) {
+        return !game || typeof game.topLimit !== 'number' || game.topLimit > -20;
+    }
+
     // 発動中、時間切れまでに置ける見込みの手数（1 以上）。発動していなければ 0。
     // 探索へ渡して「この手数を使い切ったら ZONE が終わる」と読ませる（設計 §20）
     // §22: 切り捨て。1 手ぶんに足りない残りでは置き切れない（切り上げだと最後の 1 手を当てにして、
@@ -500,7 +519,7 @@ const CpuZone = (() => {
         return false;
     }
 
-    return { CONFIG, RULES, floor, stampBoard, lineCap, movesLeft, incoming, zoneTable, attackBias100, plainBlocks, tick, decide, boardStats, expectedLines, attackOf, attackIfFired, worthFiringAt, nextMarginStepIn, shouldWaitForMargin, oppCancelOf, phaseSoon, shouldFireBeforePhase, noMoveDelay, dropIfNoMove,
+    return { CONFIG, RULES, floor, stampBoard, ceilingData, shortCeiling, lineCap, movesLeft, incoming, zoneTable, attackBias100, plainBlocks, tick, decide, boardStats, expectedLines, attackOf, attackIfFired, worthFiringAt, nextMarginStepIn, shouldWaitForMargin, oppCancelOf, phaseSoon, shouldFireBeforePhase, noMoveDelay, dropIfNoMove,
         boardEpoch, planMark, planStale, planDrop, execMark, execLost, gamePath };
 })();
 window.CpuZone = CpuZone;
