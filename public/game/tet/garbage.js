@@ -92,6 +92,10 @@ Object.assign(Game.prototype, {
         // ZONE BATTLE の穴の決め方（かたまりの中 a・かたまりの間 b の「変わる確率」。着弾をまたいで前の穴から続ける）。
         // null なら今までの決め方（設計 tetlabo-zone-battle-design.md §4）
         const holeRates = this._garbageHoleChangeRates();
+        // せり上がる段の穴（下から上ではなく、受けた順＝上に押し上げられる順）。盤面へは最後にまとめて入れる。
+        // 以前は 1 段ごとに盤面の全ブロックを 1 段ずらしていて、段数 N・ブロック数に対して N² の手間だった
+        // （1000 段で約 4ms、5000 段で約 80ms）。最後に 1 回だけずらしても、結果の座標・ブロックの並び・乱数の引き方は同じ
+        const newHoles = [];
 
         for (let j = 0; j < readyGarbage.length; j++) {
             let g = readyGarbage[j];
@@ -103,7 +107,6 @@ Object.assign(Game.prototype, {
                 if (droppedLines >= limit) {
                     break;
                 }
-                this.field.blocks.forEach(block => block.y -= 1);
                 this.garbageTaken = (this.garbageTaken || 0) + 1; // 成績（STATS）: せり上がった段数
 
                 // ★ 穴は受ける側がこの着弾（applyGarbage の1回）の中で決める（VERSUS・オンラインとも送る側は穴を付けない）。
@@ -139,12 +142,7 @@ Object.assign(Game.prototype, {
                 }
                 lastHole = currentHole;
                 this._garbageLastHole = currentHole;
-
-                for (let x = 0; x < COLS_COUNT; x++) {
-                    if (x !== currentHole) {
-                        this.field.blocks.push(new Block(x, ROWS_COUNT - 1, 7));
-                    }
-                }
+                newHoles.push(currentHole);
                 dropCount++;
                 droppedLines++;
             }
@@ -162,6 +160,21 @@ Object.assign(Game.prototype, {
                     this.garbageQueue.push(readyGarbage[k]);
                 }
                 break;
+            }
+        }
+
+        // まとめてせり上げる: 今あるブロックを段数ぶん上へ、受けた k 段目（0 から）は
+        // 以前の「一番下に置いてから、後に受けた段の数だけ押し上げる」と同じ y = 一番下 − (後に受けた段数)
+        const nRows = newHoles.length;
+        if (nRows > 0) {
+            const blocks = this.field.blocks;
+            for (let b = 0; b < blocks.length; b++) blocks[b].y -= nRows;
+            for (let k = 0; k < nRows; k++) {
+                const y = ROWS_COUNT - 1 - (nRows - 1 - k);
+                const hole = newHoles[k];
+                for (let x = 0; x < COLS_COUNT; x++) {
+                    if (x !== hole) blocks.push(new Block(x, y, 7));
+                }
             }
         }
 
@@ -275,6 +288,13 @@ Object.assign(Game.prototype, {
             pending = (next ? [next] : []).concat(pending.slice(used));
             if (dropped > 0) groups.push(dropped);
             else break;
+        }
+        // 64 かたまりを超えた分は「残り全部」を 1 かたまりにして足す（ゲージのブロックは 20 個までなので見た目は同じ。
+        // 合計の数字が切り捨てられないように。SPLIT で攻撃が 64 回分を超えたとき・ぷよからの 7 段ずつが 448 段を超えたとき）
+        if (pending.length) {
+            let rest = 0;
+            for (const g of pending) rest += g.amount;
+            if (rest > 0) groups.push(rest);
         }
         return groups;
     },
