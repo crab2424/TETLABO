@@ -1491,11 +1491,6 @@
             <span class="result-label" id="result-label-time">TIME</span>
             <span class="result-value" id="result-time">00:00.00</span>
           </div>
-          <!-- ★ ZONE: 1 回の最大・合計・回数（ZONE のときだけ） -->
-          <div class="result-stat-row" id="result-zone-row" style="display: none">
-            <span class="result-label">ZONE</span>
-            <span class="result-value" id="result-zone-value">—</span>
-          </div>
           <div class="result-stat-row" id="result-best-row" style="display: none">
             <span class="result-label">BEST</span>
             <span class="result-value" id="result-best-value">—</span>
@@ -1831,7 +1826,7 @@
   <script src="core/match_loop.js?v=3"></script>
   <script src="core/cpu_port.js?v=3"></script>
   <script src="core/game_rng.js?v=2"></script>
-  <script src="core/replay.js?v=61"></script>
+  <script src="core/replay.js?v=62"></script>
   <script src="core/dialog.js?v=4"></script>
   <script src="core/particles.js?v=14"></script>
   <script src="core/clear_fx.js?v=7"></script>
@@ -1839,20 +1834,20 @@
   <script src="config/settings.js?v=24"></script>
   <script src="config/records.js?v=6"></script>
   <script src="config/cloud_sync.js?v=5"></script>
-  <script src="config/stats.js?v=9"></script>
+  <script src="config/stats.js?v=10"></script>
   <script src="config/account.js?v=10"></script>
   <script src="config/legacy_import.js?v=1"></script>
   <script src="core/hud_extras.js?v=4"></script>
-  <script src="core/result_detail.js?v=3"></script>
+  <script src="core/result_detail.js?v=4"></script>
   <!-- TETエンジン：Game を prototype mixin で分割（core を最初に読み込むこと） -->
   <!-- 旧 src/game.js は分割前のバックアップとして残置（読み込みはしない） -->
   <script src="game/tet/core.js?v=4"></script>
-  <script src="game/tet/lifecycle.js?v=27"></script>
+  <script src="game/tet/lifecycle.js?v=28"></script>
   <script src="game/tet/board.js?v=32"></script>
   <script src="game/tet/rotation.js?v=17"></script>
-  <script src="game/tet/scoring.js?v=7"></script>
-  <script src="game/tet/zone.js?v=28"></script>
-  <script src="game/tet/garbage.js?v=18"></script>
+  <script src="game/tet/scoring.js?v=8"></script>
+  <script src="game/tet/zone.js?v=29"></script>
+  <script src="game/tet/garbage.js?v=19"></script>
   <script src="game/tet/render.js?v=18"></script>
   <script src="game/tet/input.js?v=20"></script>
   <!-- VS 設定: ZONE の選択肢・既定値を game/tet/zone.js から読むので、テトのエンジンの後に読み込む -->
@@ -1876,7 +1871,7 @@
   <script src="app/cpu_match_log.js?v=6"></script>
   <script src="app/versus.js?v=33"></script>
   <script src="app/cpu_weights_panel.js?v=6"></script>
-  <script src="app/navigation.js?v=53"></script>
+  <script src="app/navigation.js?v=54"></script>
   <script src="app/ranking.js?v=6"></script>
   <script src="app/replays.js?v=14"></script>
   <script src="app/stats_page.js?v=8"></script>

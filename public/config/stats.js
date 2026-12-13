@@ -111,13 +111,24 @@
 
     // ZONE（ZONE モードと、VERSUS の ZONE ON）。znMs / znAtk / znAtkRaw は「ZONE に限った APM」を出すための値:
     //   znMs=発動していた時間 / znAtk=ZONE で出した火力 / znAtkRaw=その火力補正を外したもの
+    //   値は game.zoneResultTotals()（tet/zone.js）。試合が ZONE の発動中に終わったら、その時点で切れた扱いで足してある
+    function _zoneTotals(game) {
+        if (!game || !game.zoneEnabled || typeof game.zoneResultTotals !== 'function') return null;
+        return game.zoneResultTotals();
+    }
+    // ZONE の発動中に試合が終わったときに足す火力（APM・火力の合計用。ZONE が無ければ 0）
+    function _extraAtk(game) { const z = _zoneTotals(game); return z ? z.extraAtk : 0; }
+    function _extraAtkRaw(game) { const z = _zoneTotals(game); return z ? z.extraAtkRaw : 0; }
+
     function _addZone(bucket, game) {
-        _add(bucket, 'zn', game.zoneCount);
-        _add(bucket, 'znLn', game.zoneLinesTotal);
-        _max(bucket, 'znMax', game.zoneBest);
-        _add(bucket, 'znMs', Math.round(game.zoneMsTotal || 0));
-        _add(bucket, 'znAtk', game.zoneAtkTotal);
-        _add(bucket, 'znAtkRaw', game.zoneAtkRawTotal);
+        const z = _zoneTotals(game);
+        if (!z) return;
+        _add(bucket, 'zn', z.count);
+        _add(bucket, 'znLn', z.lines);
+        _max(bucket, 'znMax', z.best);
+        _add(bucket, 'znMs', Math.round(z.ms));
+        _add(bucket, 'znAtk', z.atk);
+        _add(bucket, 'znAtkRaw', z.atkRaw);
     }
 
     // ─── テトのシングル ───────────────────────────────────
@@ -265,8 +276,8 @@
         const key = `vs:${cur.myRule}:${cur.oppRule}:${cur.level}`;
         const ms = Math.max(0, Math.round((typeof game.getActiveMs === 'function') ? game.getActiveMs() : 0));
         const score = Math.max(0, Math.floor(game.score || 0));
-        const atk = Math.max(0, Math.round(game.attackSent || 0));
-        const atkRaw = Math.max(0, Math.round(game.attackRaw || 0));
+        const atk = Math.max(0, Math.round((game.attackSent || 0) + _extraAtk(game)));
+        const atkRaw = Math.max(0, Math.round((game.attackRaw || 0) + _extraAtkRaw(game)));
         const biased = !!(cur.bias && (cur.bias[0] || cur.bias[1]));
 
         const data = _load();
@@ -289,7 +300,8 @@
             vs: { bias: cur.bias || [0, 0], margin: cur.margin, zone: cur.zone ? 1 : 0 },
         };
         if (isPuyo) entry.cm = Math.max(0, game.chainMax || 0); else entry.ln = Math.max(0, game.lines || 0);
-        if (!isPuyo && game.zoneMsTotal > 0) { entry.zms = Math.round(game.zoneMsTotal); entry.zatk = game.zoneAtkTotal || 0; }
+        const zt = !isPuyo ? _zoneTotals(game) : null;
+        if (zt && zt.ms > 0) { entry.zms = Math.round(zt.ms); entry.zatk = zt.atk || 0; }
         if (r !== 'q') {
             const rep = window.ReplayManager && window.ReplayManager.resultReplay;
             if (rep && rep.mode === 'versus' && rep.id) entry.rp = rep.id;
@@ -319,7 +331,7 @@
         const key = `ol:${cur.myRule}:${cur.oppRule}`;
         const ms = Math.max(0, Math.round((typeof game.getActiveMs === 'function') ? game.getActiveMs() : 0));
         const score = Math.max(0, Math.floor(game.score || 0));
-        const atk = Math.max(0, Math.round(game.attackSent || 0));
+        const atk = Math.max(0, Math.round((game.attackSent || 0) + _extraAtk(game)));
 
         const data = _load();
         const owner = _ownerOf(data, ownerId());

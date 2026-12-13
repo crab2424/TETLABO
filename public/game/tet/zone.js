@@ -266,6 +266,43 @@ Object.assign(Game.prototype, {
         this._zoneSyncPhaseHud();
     },
 
+    // リザルト・成績（STATS）・記録用の ZONE の集計。試合が ZONE の発動中に終わったら、その時点で切れた扱いにして
+    // 発動していた時間・消した段数・（VERSUS は）終了時に出るはずだった火力を足す。盤面や状態は変えない
+    // （録画のハッシュ・再生の続きに響かないように、読むだけ）。extraAtk / extraAtkRaw は足したぶんの火力
+    // （APM・火力の合計にも足す。シングルの火力は発動中に数え済みなので 0）
+    zoneResultTotals() {
+        const t = {
+            count: this.zoneCount || 0,
+            best: this.zoneBest || 0,
+            lines: this.zoneLinesTotal || 0,
+            ms: this.zoneMsTotal || 0,
+            atk: this.zoneAtkTotal || 0,
+            atkRaw: this.zoneAtkRawTotal || 0,
+            extraAtk: 0,
+            extraAtkRaw: 0,
+        };
+        if (!this.zoneActive) return t;
+        const n = this.zoneLines || 0;
+        t.lines += n;
+        if (n > t.best) t.best = n;
+        t.ms += Math.max(0, this.clock.now() - this.zoneStartAt);
+        if (this.isVersusMode) {
+            const sum = (bias) => {
+                const chunks = this.vsZoneSplit === true
+                    ? (() => { const p = zoneEndAttackSplit(this.zoneCharge, n, this.zoneAtkList, this._tetMarginStep, bias); return p.normal.concat(p.bonus); })()
+                    : zoneEndAttackChunks(this.zoneCharge, n, this.zoneAtkPool, this._tetMarginStep, bias);
+                let s = 0;
+                for (const c of chunks) s += c;
+                return s;
+            };
+            t.extraAtk = sum(this.vsAttackMultiplier ?? 1.0);
+            t.extraAtkRaw = sum(1.0);
+            t.atk += t.extraAtk;
+            t.atkRaw += t.extraAtkRaw;
+        }
+        return t;
+    },
+
     // ─── フェーズ・スコアのマージン（ZONE BATTLE。§3・§5）───
     // 毎フレームの頭（render.js _frameUpdate。時計を進めた後）で見る。両者のスコアの最大値から進める。
     // 見つけた側が両方の盤面へ同時に入れる（試合のループは 1P → 2P の順なので、録画の再生でも同じフレームで進む）

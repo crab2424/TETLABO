@@ -66,6 +66,13 @@
   text-shadow: 0 0 4px #000, 0 0 6px #000, 1px 1px 0 #000;
   white-space: nowrap;
   z-index: 1;
+  text-align: center;
+}
+/* 次の 1 手で上がる段数（20 段以上のときだけ。合計のすぐ下に縦に並べる） */
+.gauge-count-next {
+  font-size: 0.92em;
+  line-height: 1;
+  color: #ffb3b3;
 }
 
 @keyframes gauge-blink {

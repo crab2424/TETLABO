@@ -364,7 +364,8 @@ Object.assign(Game.prototype, {
             key = 'zone:150';
             record = {
                 score: this.score, level: this.level, lines: this.lines, timeMs, startLevel: this.startLevel,
-                zoneBest: this.zoneBest, zoneLinesTotal: this.zoneLinesTotal, zoneCount: this.zoneCount,
+                // ZONE の発動中に終わったらその時点で切れた扱い（tet/zone.js zoneResultTotals）
+                ...(() => { const z = this.zoneResultTotals(); return { zoneBest: z.best, zoneLinesTotal: z.lines, zoneCount: z.count }; })(),
             };
         } else if (this.mode === 'sprint') {
             if (!isClear) return null; // 40ライン未達成はタイム記録の対象外

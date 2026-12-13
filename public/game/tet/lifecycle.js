@@ -384,13 +384,7 @@ Object.assign(Game.prototype, {
             document.getElementById('result-level').textContent = this.level;
             document.getElementById('result-lines').textContent = this.lines;
 
-            // ZONE: 1 回の最大・合計・回数（LINES とは別に数える。設計 tetlabo-zone-design.md §5.5）
-            const zoneRow = document.getElementById('result-zone-row');
-            if (zoneRow) {
-                zoneRow.style.display = this.zoneEnabled ? '' : 'none';
-                const zv = document.getElementById('result-zone-value');
-                if (zv && this.zoneEnabled) zv.textContent = `MAX ${this.zoneBest} / ${this.zoneLinesTotal} (×${this.zoneCount})`;
-            }
+            // ZONE（回数・1 回の最大・ZONE APM）は右の DETAIL の ZONE 節に出す（core/result_detail.js）
 
             // Sprint モードのゲームオーバー時は記録なし（タイム非表示）
             if (this.mode === 'sprint' && !isClear) {

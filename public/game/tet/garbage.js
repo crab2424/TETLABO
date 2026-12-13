@@ -425,7 +425,7 @@ Object.assign(Game.prototype, {
 // ONLINE の相手の盤面（online_game.ts updateOpponentGauge）で共用する。
 //   ・かたまりの中は線を消してつなげ、かたまりの間にすき間を入れる（.chunk / .chunk-end）。
 //   ・点滅（すぐ降る合図）は次の 1 手で降るいちばん下のかたまりだけ。その後ろの赤は点灯（.waiting）。
-//   ・ブロックは盤面の高さ（20）まで。超えた分は合計の数を出す
+//   ・ブロックは盤面の高さ（20）まで。超えた分は合計の数を出す。次の 1 手で上がる段数が 20 以上なら、その下に「▲段数」
 function renderGarbageGaugeGroups(gaugeEl, groups) {
     const GAUGE_MAX = 20;
     gaugeEl.innerHTML = '';
@@ -446,10 +446,22 @@ function renderGarbageGaugeGroups(gaugeEl, groups) {
         }
         shown += n;
     }
-    if (total > GAUGE_MAX) {
+    // 次の 1 手で上がる段数（いちばん下の赤いかたまり）が 20 段以上だと、ゲージが 1 色で埋まって量が読めない。
+    // そのときだけ合計のすぐ下に「▲段数」を縦に並べて出す（合計と同じ場所で、視線を動かさずに読めるように）
+    const first = groups[0];
+    const next = (first && first.ready) ? first.n : 0;
+    if (total > GAUGE_MAX || next >= GAUGE_MAX) {
         const count = document.createElement('div');
         count.className = 'gauge-count';
-        count.textContent = String(total);
+        const totalEl = document.createElement('div');
+        totalEl.textContent = String(total);
+        count.appendChild(totalEl);
+        if (next >= GAUGE_MAX) {
+            const nextEl = document.createElement('div');
+            nextEl.className = 'gauge-count-next';
+            nextEl.textContent = '▲' + next;
+            count.appendChild(nextEl);
+        }
         gaugeEl.appendChild(count);
     }
 }

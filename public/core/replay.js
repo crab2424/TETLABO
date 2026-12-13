@@ -2668,7 +2668,6 @@ const ReplayManager = {
             const timeEl = $('time-value');
             const time = (p.data.mode === 'sprint' && !r.clear && !p.clipCut) ? '--:--.--' : (timeEl ? timeEl.textContent : fmt(g.elapsedTime));
             row('TIME', time, 'result-stat-time');
-            if (g.zoneEnabled) row('ZONE', `MAX ${g.zoneBest} / ${g.zoneLinesTotal} (×${g.zoneCount})`);
         }
         if (window.ResultDetail) window.ResultDetail.render('replay-result-detail', [g]);
     },

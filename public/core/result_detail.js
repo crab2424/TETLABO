@@ -32,8 +32,15 @@ window.ResultDetail = (() => {
         const ps = g.playStats || {};
         const ms = activeMs(g);
         out.ppm = perMin(pieces(g), ms);   // 1 分あたりのミノ・ぷよの数（APM・LPM と同じく分あたり）
+        // ZONE の発動中に試合が終わったら、その時点で切れた扱い（tet/zone.js zoneResultTotals）
+        const zone = (!isPuyo(g) && g.zoneEnabled && typeof g.zoneResultTotals === 'function') ? g.zoneResultTotals() : null;
         if (versus) {
-            out.apm = perMin(g.attackSent, ms);
+            out.apm = perMin((g.attackSent || 0) + (zone ? zone.extraAtk : 0), ms);
+        }
+        if (zone) {
+            out.zoneCount = String(zone.count);
+            out.zoneBest = String(zone.best);
+            out.zoneApm = zone.ms > 0 ? perMin(zone.atk, zone.ms) : '—';   // ZONE に限った APM＝合計火力 / 合計発動時間（STATS と同じ）
         }
         if (isPuyo(g)) {
             out.erased = String(g.clearedPuyos || 0);
@@ -72,6 +79,8 @@ window.ResultDetail = (() => {
             ['tsmAll', 'T-SPIN MINI'],
         ] },
         { title: 'COMBO', rows: [['renMax', 'MAX REN'], ['b2bMax', 'MAX B2B']] },
+        // ZONE のある盤面だけ（ZONE モード・ZONE ON の VERSUS）。無い試合では節ごと出ない
+        { title: 'ZONE', rows: [['zoneCount', 'ZONES'], ['zoneBest', 'MAX LINES'], ['zoneApm', 'ZONE APM']] },
         { title: 'PUYO', rows: [['erased', 'ERASED PUYO'], ['maxChain', 'MAX CHAIN'], ['allClear', 'ALL CLEAR']] },
         { title: 'CHAINS', chains: true },
     ];
