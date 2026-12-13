@@ -446,10 +446,11 @@ function renderGarbageGaugeGroups(gaugeEl, groups) {
         }
         shown += n;
     }
-    // 次の 1 手で上がる段数（いちばん下の赤いかたまり）が 20 段以上だと、ゲージが 1 色で埋まって量が読めない。
+    // 次の 1 手で上がる段数（いちばん下のかたまり）が 20 段以上だと、ゲージが 1 色で埋まって量が読めない。
     // そのときだけ合計のすぐ下に「▲段数」を縦に並べて出す（合計と同じ場所で、視線を動かさずに読めるように）
+    // 猶予中（青）でも出す（着弾できるようになったら次の 1 手で上がる量。色だけ猶予に合わせる）
     const first = groups[0];
-    const next = (first && first.ready) ? first.n : 0;
+    const next = first ? first.n : 0;
     if (total > GAUGE_MAX || next >= GAUGE_MAX) {
         const count = document.createElement('div');
         count.className = 'gauge-count';
@@ -458,7 +459,7 @@ function renderGarbageGaugeGroups(gaugeEl, groups) {
         count.appendChild(totalEl);
         if (next >= GAUGE_MAX) {
             const nextEl = document.createElement('div');
-            nextEl.className = 'gauge-count-next';
+            nextEl.className = 'gauge-count-next' + (first.ready ? '' : ' unready');
             nextEl.textContent = '▲' + next;
             count.appendChild(nextEl);
         }

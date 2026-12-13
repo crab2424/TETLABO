@@ -78,7 +78,7 @@ window.ResultDetail = (() => {
             ['ts0', 'T-SPIN ZERO'], ['ts1', 'T-SPIN SINGLE'], ['ts2', 'T-SPIN DOUBLE'], ['ts3', 'T-SPIN TRIPLE'],
             ['tsmAll', 'T-SPIN MINI'],
         ] },
-        { title: 'COMBO', rows: [['renMax', 'MAX REN'], ['b2bMax', 'MAX B2B']] },
+        { title: 'REN', rows: [['renMax', 'MAX REN'], ['b2bMax', 'MAX B2B']] },
         // ZONE のある盤面だけ（ZONE モード・ZONE ON の VERSUS）。無い試合では節ごと出ない
         { title: 'ZONE', rows: [['zoneCount', 'ZONES'], ['zoneBest', 'MAX LINES'], ['zoneApm', 'ZONE APM']] },
         { title: 'PUYO', rows: [['erased', 'ERASED PUYO'], ['maxChain', 'MAX CHAIN'], ['allClear', 'ALL CLEAR']] },

@@ -74,6 +74,9 @@
   line-height: 1;
   color: #ffb3b3;
 }
+.gauge-count-next.unready {
+  color: #b3d4ff;
+}
 
 @keyframes gauge-blink {
   from {

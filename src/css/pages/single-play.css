@@ -226,9 +226,10 @@
 #replay-result-overlay.is-versus .result-stat-row {
   padding: 12px 28px;
 }
+/* 対戦リザルトの DETAIL は YOU WIN!／YOU LOSE の見出しの行と上端を揃える */
 #versus-result-page .result-detail,
 #replay-result-overlay.is-versus .result-detail {
-  margin-top: 56px;
+  margin-top: 0;
 }
 .result-btn-pair {
   display: flex;
