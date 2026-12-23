@@ -305,10 +305,6 @@
 .nazo-actions .menu-btn {
   width: 240px;
 }
-/* 解けたその場に出たページ */
-.nazo-paper.is-new {
-  animation: pageFade 0.6s ease-out 0.4s both;
-}
 /* QUIZ の盤面の上に出すとき */
 #quiz-hold-extra .nazo-paper {
   gap: 10px;

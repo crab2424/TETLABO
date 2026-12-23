@@ -237,7 +237,7 @@ function versusResultBack() {
 // CPU TEST から始めた CPU 同士（versusFromTest）は対象外（もともと数えないテスト用のモード）。
 //   lv7      … tet の CPU LV7（準備画面の 7 キー）
 //   fastDrop … puyo LV6 の「高速落下で設置」（準備画面の 7 / Shift+7）
-//   cpuVsCpu … 1P も CPU（準備画面の 0 / Shift+数字）
+//   cpuVsCpu … 1P も CPU（準備画面の Shift+C / Shift+数字）
 //   swap     … 盤面入れ替え（Shift+Alt+S / 9。app/board_swap.js）
 //   branch   … リプレイの PLAY HERE から始めた対戦の続き（core/replay.js _continueVersus）
 const VERSUS_MOD_LABELS = {

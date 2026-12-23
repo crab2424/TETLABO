@@ -1422,7 +1422,7 @@ function handlePauseAction(action) {
 // ★ 隠し要素: CPU同士の対戦（v2.2.3 J）
 // versus-check（準備画面）で
 //   ・「Shift + 1〜6」→ 1P 側CPUのレベルを指定（既定は 2P と同じ。LV6 は tet / puyo とも可）
-//   ・「0」          → 1P もCPUにして即開始（ルールは YOUR RULE / CPU RULE の選択どおり）
+//   ・「Shift + C」   → 1P もCPUにして即開始（ルールは YOUR RULE / CPU RULE の選択どおり）
 // 画面上に説明は出さない。レベル指定時だけ説明欄に小さく現在値を出す（押せたことの手応え）。
 // 準備画面を開き直すと通常へ戻る（switchPage）。R リスタート／RETRY では維持される。
 // ─────────────────────────────────────────────
@@ -1439,18 +1439,17 @@ function handlePauseAction(action) {
     const page = document.getElementById('versus-check-page');
     if (!page || !page.classList.contains('active')) return;
 
-    const m = /^Digit([0-6])$/.exec(e.code);
-    if (!m) return;
-    const n = parseInt(m[1], 10);
+    if (!e.shiftKey) return;
 
-    if (e.shiftKey && n >= 1) {
+    const m = /^Digit([1-6])$/.exec(e.code);
+    if (m) {
       e.preventDefault();
-      selectedPlayerCpuLevel = n;
+      selectedPlayerCpuLevel = parseInt(m[1], 10);
       showPlayerCpuLevelHint();
       window.SeManager?.play('menu_decide');
       return;
     }
-    if (!e.shiftKey && n === 0) {
+    if (e.code === 'KeyC') {
       e.preventDefault();
       versusPlayerIsCpu = true;
       startVersusGame();

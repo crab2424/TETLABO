@@ -51,7 +51,9 @@ export interface NazoMeta {
   entry: string;
   /** 解く前・解いた後のメニューの項目 */
   menu: { before: NazoMenu; after: NazoMenu };
-  /** 最初の 1 問を解くまでのロゴの見た目（文字と濃さの組）と、一緒に反応させるメニューのボタン */
+  /** 最後の 1 問の k。まだ公開していなければ無い */
+  last?: string;
+  /** last を解くまでのロゴの見た目（文字と濃さの組）。echo は最初の 1 問を解くまで一緒に反応させるメニューのボタン */
   logo?: { runs: [string, number][]; echo?: string };
   /** 解いた問題のページに押す印 */
   stamp?: Block[];
@@ -204,7 +206,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         page: solved ? it.page : undefined,
       };
     }),
-    logo: unlocked ? undefined : meta.logo,
+    logo: meta.last && p.solved.has(meta.last) ? undefined : meta.logo && { ...meta.logo, echo: unlocked ? undefined : meta.logo.echo },
     stamp: unlocked ? meta.stamp : undefined,
     tail: visible.every((it) => p.solved.has(it.k)) ? meta.tail : undefined,
   };

@@ -421,7 +421,7 @@ const IS_DEV_HOST = (() => {
 })();
 
 // ─── CPU同士の対戦（v2.2.3 J・隠しコマンド）──────────
-// 準備画面(versus-check)で「0」→ 1P もCPUにして開始、「Shift+1〜6」→ 1P CPU のレベルを指定。
+// 準備画面(versus-check)で「Shift+C」→ 1P もCPUにして開始、「Shift+1〜6」→ 1P CPU のレベルを指定。
 // 準備画面を開くたびに通常（1P=プレイヤー／レベル=2Pと同じ）へ戻す（navigation.js switchPage）。
 // R リスタート／RETRY では維持する。
 let versusPlayerIsCpu = false;

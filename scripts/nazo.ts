@@ -96,7 +96,7 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
     return { ...rest, requires: src.requires.map((d) => toK(d, doc)), level: toLevel(src) } as NazoItem;
   });
   const meta = readJson<NazoMeta>("_meta.json");
-  return { meta: { ...meta, entry: toK(meta.entry, "_meta") }, items, sources };
+  return { meta: { ...meta, entry: toK(meta.entry, "_meta"), last: meta.last && toK(meta.last, "_meta") }, items, sources };
 }
 
 // ── 検査 ────────────────────────────────────────────────────────────────

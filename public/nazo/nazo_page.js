@@ -7,7 +7,7 @@
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>'] }
 //   input … 言葉の答えの入力欄（文字数は出さない）
 //
-// 右側は RECORD（解くと読めるページ）と PUZZLE（問題）の 2 枚。解いた直後だけは移らず、PUZZLE の下にページを出す。
+// 右側は RECORD（解くと読めるページ）と PUZZLE（問題）の 2 枚。解いたら、その場で RECORD に切り替わる。
 // ─────────────────────────────────────────────
 window.NazoPage = (() => {
     const TET = 'IOTJLSZG';
@@ -20,7 +20,6 @@ window.NazoPage = (() => {
 
     let selected = null;  // 選んでいる問題の k
     let tab = null;       // 'record' | 'puzzle'（null = 解けていれば record）
-    let fresh = null;     // この画面で解いたばかりの問題の k（離れるまで PUZZLE の下にページを出す）
     let shown = '';       // 今出している中身。変わったときだけふわっと出す
     let message = null;   // { k, text, kind } 答えへの返事
     let loading = false;
@@ -120,7 +119,7 @@ window.NazoPage = (() => {
         if (sending || !text.trim() || Date.now() < waitUntil) return;
         const typing = document.activeElement?.id === 'nazo-answer-input';
         sending = true;
-        tab = 'puzzle'; // 正解の中身が先に描き直されても、RECORD へは移らない
+        tab = 'puzzle'; // 返事の一言と一緒に切り替えるので、中身が先に描き直されても RECORD へは移らない
         const res = await window.Nazo.submit(k, 'text:' + text);
         sending = false;
         const say = {
@@ -131,15 +130,11 @@ window.NazoPage = (() => {
         if (res.waitMs) waitUntil = Date.now() + res.waitMs;
         if (res.r === 'ok') {
             draft = '';
-            fresh = k;
-            tab = 'puzzle';
+            tab = null;
             window.SeManager?.play('clear');
         }
         render();
-        if (res.r === 'ok') {
-            window.FocusNav?.restoreFocus('next');
-            document.querySelector('#nazo-detail .nazo-message')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        }
+        if (res.r === 'ok') window.FocusNav?.restoreFocus(document.querySelector('[data-nav-key="next"]') ? 'next' : 'tab:record');
         else if (typing) { $('nazo-answer-input')?.focus(); $('nazo-answer-input')?.select(); }
     }
 
@@ -176,9 +171,22 @@ window.NazoPage = (() => {
             const b = el('button', 'opt-btn', id === 'record' && !item.solved ? `🔒 ${label}` : label);
             b.classList.toggle('active', tabOf(item) === id);
             b.dataset.navKey = 'tab:' + id;
-            b.onclick = () => { fresh = null; tab = id; render('tab:' + id); };
+            b.onclick = () => showTab(id, 'tab:' + id);
             box.append(b);
         }
+    }
+
+    function showTab(id, focusKey) {
+        tab = id;
+        render(focusKey);
+    }
+
+    function messageRow(item) {
+        if (!message || message.k !== item.k) return [];
+        const msg = el('p', 'nazo-message', message.text);
+        msg.dataset.kind = message.kind;
+        msg.setAttribute('role', 'status');
+        return [msg];
     }
 
     function nextRow(state) {
@@ -193,24 +201,15 @@ window.NazoPage = (() => {
         const box = document.createDocumentFragment();
         if (tabOf(item) === 'record') {
             const page = paper(item.k);
-            if (page) box.append(page, ...nextRow(state));
+            if (page) box.append(...messageRow(item), page, ...nextRow(state));
             else box.append(el('p', 'nazo-text is-center is-dim', 'このページは、まだ読めない。問題が解けると戻ってくる'));
             return box;
         }
 
         if (state.unlocked) box.append(el('h3', 'nazo-heading', item.title));
         box.append(...item.blocks.map(b => block(b, item)).filter(Boolean));
-        if (message && message.k === item.k) {
-            const msg = el('p', 'nazo-message', message.text);
-            msg.dataset.kind = message.kind;
-            msg.setAttribute('role', 'status');
-            box.append(msg);
-        }
-        if (fresh === item.k) {
-            const page = paper(item.k);
-            if (page) { page.classList.add('is-new'); box.append(page); }
-            box.append(...nextRow(state));
-        } else if (!item.solved || window.Nazo.hintsOf(item.k).length) {
+        if (!item.solved) box.append(...messageRow(item));
+        if (!item.solved || window.Nazo.hintsOf(item.k).length) {
             box.append(hintBox(item));
         }
         return box;
@@ -298,7 +297,6 @@ window.NazoPage = (() => {
     function select(k, focusKey) {
         if (k !== selected) draft = '';
         message = null;
-        fresh = null;
         tab = null;
         selected = k;
         render(focusKey);
@@ -310,7 +308,6 @@ window.NazoPage = (() => {
         loading = true;
         failed = false;
         message = null;
-        fresh = null;
         tab = null;
         shown = '';
         render();
@@ -337,12 +334,11 @@ window.NazoPage = (() => {
         if (!ok) return;
         selected = null;
         tab = null;
-        fresh = null;
         draft = '';
         message = null;
         failed = false;
         try { await window.Nazo.reset(); } catch (e) { console.warn(e); failed = true; render(); }
     }
 
-    return { open, render, select, confirmReset, paper };
+    return { open, render, select, showTab, confirmReset, paper };
 })();
