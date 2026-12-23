@@ -102,10 +102,15 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
 // ── 検査 ────────────────────────────────────────────────────────────────
 function check({ items, sources }: ReturnType<typeof build>) {
   const seen = new Set<string>();
+  const html = readFileSync(join(ROOT, "index.html"), "utf8");
   for (const [i, src] of sources.entries()) {
     if (seen.has(src.k)) fail(`${src.doc}: k が重なっている`);
     seen.add(src.k);
     if (src.k.includes(src.doc)) fail(`${src.doc}: k から問題の名前が読める`);
+    for (const d of src.decor ?? []) {
+      if (!/^#[\w-]+$/.test(d.after) || !html.includes(`id="${d.after.slice(1)}"`)) fail(`${src.doc}: 差し込み先「${d.after}」が index.html に無い`);
+      if (!html.includes(`id="${d.page}-page"`)) fail(`${src.doc}: 差し込み先の画面「${d.page}」が無い`);
+    }
     if (src.hints.length !== 3) fail(`${src.doc}: ヒントが 3 段でない`);
     if (!src.tests?.some(([, want]) => want === "ok")) fail(`${src.doc}: 正解になる tests が無い`);
     for (const [str, want, step = 0] of src.tests ?? []) {
@@ -138,7 +143,7 @@ function checkLeak(sources: Source[]) {
     } else if (v && typeof v === "object") Object.values(v).forEach((x) => collect(doc, x));
   };
   for (const s of sources) {
-    collect(s.doc, { blocks: s.blocks, steps: s.steps, hints: s.hints, page: s.page, say: s.say, tests: s.tests });
+    collect(s.doc, { blocks: s.blocks, steps: s.steps, hints: s.hints, page: s.page, say: s.say, tests: s.tests, decor: s.decor?.map((d) => d.blocks) });
     if (s.level) collect(s.doc, { rows: s.level.rows?.join("/"), startText: s.level.startText });
     collect(s.doc, s.k + "/".repeat(16 - Math.min(16, s.k.length)));
     secrets.set(s.k, s.doc);

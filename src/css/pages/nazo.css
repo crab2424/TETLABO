@@ -207,6 +207,87 @@
   border-radius: 8px;
   background: var(--panel-bg);
 }
+.nazo-tile.is-unknown,
+.nazo-tile.is-letter {
+  font-family: "Orbitron", monospace;
+  font-size: 30px;
+  font-weight: 700;
+}
+.nazo-tile.is-unknown {
+  border-style: dashed;
+  color: var(--text-dim);
+}
+.nazo-tile.is-letter {
+  color: #d6bc82;
+}
+
+/* 並べ替えて回す札 */
+.nazo-arrange {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.nazo-tile-btn {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+.nazo-tile-btn:hover .nazo-tile {
+  border-color: var(--accent);
+}
+.nazo-tile-btn.is-held .nazo-tile {
+  border-color: #d6bc82;
+  background: rgba(214, 188, 130, 0.16);
+}
+.nazo-answer .menu-btn.is-off {
+  opacity: 0.4;
+}
+
+/* ほかの画面に足すもの */
+.nazo-decor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+}
+.nazo-decor .nazo-text {
+  font-size: 13px;
+  color: #d6bc82;
+}
+.nazo-decor .nazo-tiles {
+  gap: 6px;
+}
+.nazo-decor .nazo-tile {
+  width: 58px;
+  height: 58px;
+}
+.nazo-decor .nazo-tile .nazo-cells {
+  zoom: 0.7;
+}
+.nazo-decor .nazo-tile.is-letter,
+.nazo-decor .nazo-tile.is-unknown {
+  font-size: 24px;
+}
+.nazo-tap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.nazo-tap .menu-btn {
+  padding: 10px 28px;
+  font-size: 13px;
+}
+.nazo-tap-count {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
 .nazo-answer {
   display: flex;
   flex-wrap: wrap;

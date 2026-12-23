@@ -18,6 +18,15 @@ export interface NazoStep {
   ng?: string;
 }
 
+/** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ / keep＝解いた後も残す（ボタンは消える） */
+export interface NazoDecor {
+  page: string;
+  after: string;
+  when?: Record<string, string | number>;
+  keep?: boolean;
+  blocks: Block[];
+}
+
 export interface NazoItem {
   k: string;
   chapter: number;
@@ -30,6 +39,7 @@ export interface NazoItem {
   listen?: string[];
   /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN */
   level?: { rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
+  decor?: NazoDecor[];
   hints: string[];
   /** 正解したときの短い知らせ */
   say?: string;
@@ -203,6 +213,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         hints: it.hints.length,
         listen: solved ? [] : (it.listen ?? []),
         level,
+        decor: it.decor,
         page: solved ? it.page : undefined,
       };
     }),

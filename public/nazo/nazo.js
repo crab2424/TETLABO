@@ -97,6 +97,7 @@ window.Nazo = (() => {
         _applyLogo(state && state.logo);
         if (typeof setHiddenQuizLevels === 'function') setHiddenQuizLevels(state ? _levels(state) : []);
         window.NazoPage?.render();
+        decorate();
     }
 
     async function refresh() {
@@ -154,6 +155,7 @@ window.Nazo = (() => {
             _save();
             return;
         }
+        if (res.r === 'near' && res.say) window.showNoticeToast?.(menu ? menu.label : '', res.say);
         if (res.r !== 'ok') return;
         o.unread = true;
         _save();
@@ -235,6 +237,74 @@ window.Nazo = (() => {
         return { message: res.r === 'busy' ? '送りすぎです。少し待ってからメニューに戻ると、送り直します' : '通信できませんでした。メニューに戻ると、送り直します', kind: 'ng' };
     }
 
+    // ─── ほかの画面への差し込み ──────────────────────
+    // どの画面の、どの条件で、何を出すかはサーバーから届く（item.decor）。
+    // 画面を移ったときと、準備画面の選択が変わったときに呼ぶ
+    let taps = { k: null, list: [], note: '' }; // 続けて押すボタンの途中（画面を離れたら数え直す）
+
+    function _context() {
+        return {
+            mode: currentGameMode?.id, battle: versusBattle, playerRule: versusPlayerRule,
+            cpuRule: versusCpuRule, cpuLevel: selectedCpuLevel,
+        };
+    }
+
+    function decorate() {
+        const hadFocus = !!document.querySelector('.nazo-decor .is-focused');
+        document.querySelectorAll('.nazo-decor').forEach(e => e.remove());
+        const o = _owner();
+        if (closed || !o.opened || !o.state || !window.NazoPage) return;
+        const now = _context();
+        for (const it of o.state.items) {
+            for (const d of it.decor || []) {
+                if (it.solved && !d.keep) continue;
+                if (!document.getElementById(d.page + '-page')?.classList.contains('active')) continue;
+                if (Object.entries(d.when || {}).some(([key, v]) => now[key] !== v)) continue;
+                const box = document.createElement('div');
+                box.className = 'nazo-decor';
+                for (const b of d.blocks) {
+                    if (b.t !== 'tap') box.append(window.NazoPage.block(b, null));
+                    else if (!it.solved) box.append(_tapButton(it, b));
+                }
+                document.querySelector(d.after)?.after(box);
+            }
+        }
+        if (hadFocus) window.FocusNav?.restoreFocus('nazo-tap');
+    }
+
+    // of 回押すと、押した順を答えとして送る
+    function _tapButton(it, b) {
+        const mine = taps.k === it.k ? taps : { list: [], note: '' };
+        const wrap = document.createElement('div');
+        wrap.className = 'nazo-tap';
+        const btn = document.createElement('button');
+        btn.className = 'menu-btn btn-secondary';
+        btn.textContent = b.label;
+        btn.disabled = mine.list.length >= b.of;
+        btn.onclick = () => _tap(it, b);
+        const count = document.createElement('p');
+        count.className = 'nazo-tap-count';
+        count.setAttribute('role', 'status');
+        count.textContent = mine.note || Array.from({ length: b.of }, (_, i) => (i < mine.list.length ? '●' : '○')).join(' ');
+        wrap.append(btn, count);
+        return wrap;
+    }
+
+    async function _tap(it, b) {
+        if (taps.k !== it.k || taps.note) taps = { k: it.k, list: [], note: '' };
+        const run = taps;
+        run.list.push(b.v);
+        window.SeManager?.play('menu_decide');
+        decorate();
+        if (run.list.length < b.of) return;
+        const res = await submit(it.k, 'tap:' + run.list.join(','));
+        const failed = res.r === 'error' || res.r === 'busy';
+        run.list = [];
+        run.note = failed ? '通信できませんでした。もう一度試してください' : res.r === 'ok' ? '' : res.say || '違うようだ';
+        if (!failed) _afterAction(_owner(), it.k, '', { ...res, r: res.r === 'ok' ? 'ok' : 'ng' });
+        decorate();
+    }
+
     // ─── ロゴ ────────────────────────────────────
     // サーバーから届いた「文字と濃さの組」でロゴを描く。濃さが 1 未満の文字は乱れて見える（css/pages/nazo.css）。
     // 色は 1 文字ずつ付ける（親の文字抜きのグラデーションのままだと、薄い文字の下にも色が出る）
@@ -307,6 +377,8 @@ window.Nazo = (() => {
     function onSwitchPage(pageId) {
         const o = _owner();
         _applyLogo(logo); // CREDITS は開くときに初めて読み込まれる
+        taps = { k: null, list: [], note: '' };
+        decorate();
         if (pageId === 'nazo') {
             o.unread = false;
             _save();
@@ -329,7 +401,7 @@ window.Nazo = (() => {
     }
 
     return {
-        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns,
+        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
         hintsOf: k => (_owner().hints[k] || []).filter(Boolean),

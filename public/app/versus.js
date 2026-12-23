@@ -124,7 +124,7 @@ function renderVersusCheck() {
   }
   const descEl = document.getElementById('versus-cpu-desc');
   if (descEl) descEl.textContent = CPU_LEVELS[selectedCpuLevel].desc;
-
+  window.Nazo?.decorate();
 }
 
 function setCpuLevel(lv) {
@@ -140,6 +140,7 @@ function setCpuLevel(lv) {
   }
   const descEl = document.getElementById('versus-cpu-desc');
   if (descEl) descEl.textContent = CPU_LEVELS[lv].desc;
+  window.Nazo?.decorate();
 }
 
 // レイアウト切替の実体は src/battle/layout.ts（CPU戦・オンライン戦共通の唯一の編集場所）
@@ -169,7 +170,7 @@ function _versusFinishingNow() {
   return p === 'roundResolving' || p === 'roundResult';
 }
 
-// 1P 側を CPU にするとき（隠しコマンド: 準備画面の 0 キー）のレベル。
+// 1P 側を CPU にするとき（隠しコマンド: 準備画面の Shift+C）のレベル。
 // selectedPlayerCpuLevel が null なら 2P と同じ。LV6 は tet / puyo とも隠しレベルとして存在する。
 function _playerCpuLevel() {
   return (selectedPlayerCpuLevel == null) ? selectedCpuLevel : selectedPlayerCpuLevel;
