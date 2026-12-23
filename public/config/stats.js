@@ -478,11 +478,11 @@
     }
 
     // QUIZ（quiz/quiz.js の QuizManager.start）。ctx = { game, level: 問題のデータ, no: 何問目か }
-    // クイズエディタの試遊（level._editorTest）は数えない
+    // クイズエディタの試遊（level._editorTest）と、番号の付かない問題（level.hidden）は数えない
     function beginQuiz(ctx) {
         _close('q');
         const level = ctx && ctx.level;
-        if (!ctx || !ctx.game || !level || level._editorTest) return;
+        if (!ctx || !ctx.game || !level || level._editorTest || level.hidden) return;
         if (level.rule !== 'tet' && level.rule !== 'puyo') return;
         current = { game: ctx.game, rule: 'quiz', quizRule: level.rule, quizId: String(level.id), quizNo: ctx.no || 0 };
     }

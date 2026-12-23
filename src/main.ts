@@ -19,6 +19,8 @@ import { showToast, ToastColor } from "./components/toast";
 (window as any).showGlobalToast = (message: string) => showToast("REPLAY", message, ToastColor.Info);
 // 設定の端末間共有（public/config/cloud_sync.js）からのお知らせ
 (window as any).showSyncToast = (message: string) => showToast("SYNC", message, ToastColor.Info);
+// 見出しを選べるお知らせ（public/nazo/nazo.js）
+(window as any).showNoticeToast = (title: string, message: string) => showToast(title, message, ToastColor.Success);
 
 document.addEventListener("DOMContentLoaded", () => {
   const urlParams = new URLSearchParams(window.location.search);

@@ -260,6 +260,7 @@ Object.assign(Game.prototype, {
 
         // 重力開始
         this.startGravity()
+        window.GameEvents?.gameStart(this); // core/game_events.js
     },
 
     // ─── 重力の開始 ───
@@ -343,6 +344,7 @@ Object.assign(Game.prototype, {
         // 録画の締め／再生の終わり（core/replay.js）。再生のときは終了演出・リザルト・記録の保存をしない
         if (this._rec) ReplayManager.finish(this, isClear, this.isVersusMode ? { loser: replaySide(this) } : null);
         if (this._replay) { this._replay.onGameOver(this, isClear); return; }
+        window.GameEvents?.gameEnd(this, isClear); // core/game_events.js
 
         // 成績（STATS）: シングルの決着（数える対象でなければ何もしない）
         window.Stats?.end(this, isClear ? 'ok' : 'ng');

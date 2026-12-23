@@ -276,7 +276,7 @@ function switchPage(pageId) {
 
   // 準備画面（mode select 等）もメニューBGM。リザルトから戻った場合はクロスフェードで滑らかに切替。
   // REPLAYS（リプレイの一覧）も同じ。再生をやめて一覧へ戻ったら、リプレイの曲からメニュー曲へ戻す
-  const menuPages = ['mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'replays'];
+  const menuPages = ['mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'replays', 'nazo'];
   // CPU同士の対戦（隠しコマンド）は準備画面を開き直したら通常に戻す（v2.2.3 J）
   if (pageId === 'versus-check') {
     if (selectedCpuLevel === 8) selectedCpuLevel = 6; // CLYS は CPU TEST 専用
@@ -347,7 +347,7 @@ function switchPage(pageId) {
     window.HudExtras.refresh();
   }
 
-  if (['title', 'main-menu', 'mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'result', 'versus-result', 'quiz-result', 'settings', 'credits', 'changelog', 'practice-help', 'ranking', 'replays', 'stats'].includes(_animPageId)) {
+  if (['title', 'main-menu', 'mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'result', 'versus-result', 'quiz-result', 'settings', 'credits', 'changelog', 'practice-help', 'ranking', 'replays', 'stats', 'nazo'].includes(_animPageId)) {
       if (typeof initMenuAnimations === 'function') initMenuAnimations(_animPageId);
   } else {
       if (typeof stopMenuAnimations === 'function') stopMenuAnimations();
@@ -394,6 +394,9 @@ function switchPage(pageId) {
     window.CloudSync?.refreshStats?.();
   }
 
+  window.Nazo?.onSwitchPage(pageId);
+  if (pageId === 'nazo') window.NazoPage?.open();
+
   // PRACTICE の目標値スピナーが開いたままページを離れると FocusNav.suspended が
   // 残ってキー操作が全ページで止まるため、遷移のたびに必ず畳む。
   if (typeof _practiceResetSpinner === 'function') _practiceResetSpinner();
@@ -401,7 +404,7 @@ function switchPage(pageId) {
   // ★ キーボードフォーカスナビゲーション（focus_nav.js）
   if (window.FocusNav) {
     if (['main-menu','mode-check','versus-check','vs-settings','quiz-check',
-         'result','versus-result','quiz-result','settings','credits','changelog','practice-help','ranking','replays','stats'].includes(pageId)) {
+         'result','versus-result','quiz-result','settings','credits','changelog','practice-help','ranking','replays','stats','nazo'].includes(pageId)) {
       window.FocusNav.activate(pageId);
     } else {
       window.FocusNav.deactivate();
@@ -669,17 +672,10 @@ function renderModeCheck() {
       optionsEl.style.display = 'flex';
       const lv = typeof currentQuizLevel !== 'undefined' && currentQuizLevel;
       if (lv) {
-        const ruleLabel = lv.rule === 'tet' ? 'TET' : 'PUYO';
-
-        // QUIZ_LEVELSからレベル番号を算出
-        let levelNum = '';
-        if (typeof QUIZ_LEVELS !== 'undefined' && QUIZ_LEVELS[lv.rule]) {
-          const idx = QUIZ_LEVELS[lv.rule].findIndex(l => l.id === lv.id);
-          if (idx !== -1) levelNum = idx + 1;
-        }
         // 難易度★の生成（_renderDiffStars は quiz.js で定義）
         const diffStarsHtml = (typeof _renderDiffStars === 'function') ? _renderDiffStars(lv.diff) : '';
-        const levelTitle = `${ruleLabel} - ${levelNum}`;
+        const levelTitle = quizLevelLabel(lv); // quiz.js
+        const goalText = quizGoalText(lv);
 
         // ★追加: NEXT情報の動的生成
         let nextInfoText = '';
@@ -695,9 +691,9 @@ function renderModeCheck() {
 
         optionsEl.innerHTML = `
         <div class="option-row" style="flex-direction:column; gap:6px; align-items:flex-start;">
-          <span class="option-label" style="color:#f58542;">${levelTitle}${diffStarsHtml ? `&nbsp;<span style="font-size:0.8em;">${diffStarsHtml}</span>` : ''}</span>
-            <span style="font-size:11px; color:var(--text-dim); letter-spacing:1px;">${lv.description}</span>
-            <span style="font-size:11px; color:#f58542; letter-spacing:1px;">GOAL: ${lv.clearCondition.description}</span>
+          <span class="option-label" style="color:#f58542;">${_escQuizText(levelTitle)}${diffStarsHtml ? `&nbsp;<span style="font-size:0.8em;">${diffStarsHtml}</span>` : ''}</span>
+            <span style="font-size:11px; color:var(--text-dim); letter-spacing:1px;">${_escQuizText(lv.description)}</span>
+            ${goalText ? `<span style="font-size:11px; color:#f58542; letter-spacing:1px;">${_escQuizText(goalText)}</span>` : ''}
             ${nextInfoText ? `<span style="font-size:11px; color:var(--text-dim); letter-spacing:1px; word-break: break-all;">${nextInfoText}</span>` : ''}
           </div>
         `;
@@ -1175,18 +1171,12 @@ function toggleGamePause() {
       if (quizInfo) {
         if (isQuiz && typeof currentQuizLevel !== 'undefined' && currentQuizLevel) {
           const lv = currentQuizLevel;
-          const ruleLabel = lv.rule === 'tet' ? 'TET' : 'PUYO';
-          let levelNum = '';
-          if (typeof QUIZ_LEVELS !== 'undefined' && QUIZ_LEVELS[lv.rule]) {
-            const idx = QUIZ_LEVELS[lv.rule].findIndex(l => l.id === lv.id);
-            if (idx !== -1) levelNum = idx + 1;
-          }
           const ruleTitleEl = document.getElementById('pause-quiz-info-rule-title');
           const descEl      = document.getElementById('pause-quiz-info-desc');
           const goalEl      = document.getElementById('pause-quiz-info-goal');
-          if (ruleTitleEl) ruleTitleEl.textContent = `${ruleLabel} - ${levelNum}`;
+          if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(lv);
           if (descEl)      descEl.textContent      = lv.description;
-          if (goalEl)      goalEl.textContent      = `GOAL: ${lv.clearCondition.description}`;
+          if (goalEl)      goalEl.textContent      = quizGoalText(lv);
           quizInfo.style.display = '';
         } else {
           quizInfo.style.display = 'none';
@@ -1324,27 +1314,13 @@ function handlePauseAction(action) {
     if (overlay.classList.contains('active') && isQuiz &&
         typeof currentQuizLevel !== 'undefined' && currentQuizLevel) {
       const lv = currentQuizLevel;
-      const ruleLabel = lv.rule === 'tet' ? 'TET' : 'PUYO';
-      
-      // ─── 修正箇所: lv.title を廃止し、QUIZ_LEVELSからレベル値を算出 ───
-      let levelNum = '';
-      if (typeof QUIZ_LEVELS !== 'undefined' && QUIZ_LEVELS[lv.rule]) {
-          const idx = QUIZ_LEVELS[lv.rule].findIndex(l => l.id === lv.id);
-          if (idx !== -1) {
-              levelNum = idx + 1;
-          }
-      }
-
       const ruleTitleEl = document.getElementById('pause-quiz-info-rule-title');
       const descEl      = document.getElementById('pause-quiz-info-desc');
       const goalEl      = document.getElementById('pause-quiz-info-goal');
       
-      // 算出した levelNum を使ってタイトルを表示
-      if (ruleTitleEl) ruleTitleEl.textContent = `${ruleLabel} - ${levelNum}`;
-      // ──────────────────────────────────────────────────────────
-
+      if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(lv);
       if (descEl)      descEl.textContent      = lv.description;
-      if (goalEl)      goalEl.textContent      = `GOAL: ${lv.clearCondition.description}`;
+      if (goalEl)      goalEl.textContent      = quizGoalText(lv);
       quizInfo.style.display = '';
 
       // LEVEL SELECT ボタンも同じタイミングで確実に表示

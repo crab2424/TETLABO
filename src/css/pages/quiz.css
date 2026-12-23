@@ -318,3 +318,51 @@
   font-size: 12px;
   color: var(--text-dim);
 }
+
+/* 盤面を残したまま終わる問題の一言とボタン（quiz.js の _showQuizHoldBar）。HOLD の下の空きに置く（盤面の右は、窓の幅が狭いと切れる） */
+#quiz-hold-bar,
+#quiz-hold-start {
+  position: absolute;
+  /* 右端を HOLD の右端（盤面の左 32px）にそろえる */
+  left: -232px;
+  width: 200px;
+  z-index: 16;
+}
+#quiz-hold-start {
+  top: 160px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--text);
+  pointer-events: none;
+}
+#quiz-hold-bar {
+  display: none;
+  top: 230px;
+}
+#quiz-hold-bar.active {
+  display: block;
+}
+#quiz-hold-message {
+  min-height: 42px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--text);
+}
+#quiz-hold-message[data-kind="ok"] {
+  color: var(--success);
+}
+#quiz-hold-message[data-kind="near"] {
+  color: #f5c542;
+}
+#quiz-hold-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#quiz-hold-buttons .menu-btn {
+  width: 100%;
+  padding: 14px 16px;
+}

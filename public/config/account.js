@@ -94,16 +94,19 @@
     }
 
     async function _refresh() {
+        let nazo; // メニューに足す項目（nazo/nazo.js）。通信できなかったときは undefined のまま
         try {
             const res = await fetch('/api/me', { credentials: 'same-origin' });
             const data = await res.json();
             me = (data && data.loggedIn && data.user)
                 ? Object.assign({}, data.user, { isAdmin: !!data.isAdmin })
                 : null;
+            nazo = data.nazo ?? null;
         } catch (e) {
             me = null;
         }
         notify();
+        window.Nazo?.onMenu(nazo);
     }
 
     // /auth/discord/callback からの戻り(?login=ok|error|banned&return=...)を処理してURLから消す

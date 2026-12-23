@@ -2,6 +2,9 @@ export interface Env {
   DB: D1Database;
   DB_DEV: D1Database;
   ASSETS: Fetcher;
+  /** NAZO の答え・ヒントの回数制限（worker/nazo.ts） */
+  NAZO_DEVICE_LIMIT: RateLimit;
+  NAZO_IP_LIMIT: RateLimit;
 
   DISCORD_CLIENT_ID: string;
   PROD_HOST: string;

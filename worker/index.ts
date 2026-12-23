@@ -2,6 +2,7 @@ import { isLegacyHost, type Env } from "./env";
 import { handleAdminBanUser, handleAdminDeleteRecord, handleAdminListRecords } from "./admin";
 import { handleCallback, handleDeleteMe, handleLogin, handleLogout, handleMe, handleUpdateName, handleUpdateRankingAnon } from "./auth";
 import { error, json } from "./http";
+import { handleNazo } from "./nazo";
 import { handleRanking, handleRankingMe, handleSubmitRecord } from "./records";
 import { handleSyncGet, handleSyncPut } from "./sync";
 import { handleOnlineTicket } from "./ticket";
@@ -54,6 +55,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (pathname === "/api/sync" && method === "PUT") return handleSyncPut(req, env, url);
 
   if (pathname === "/api/online-ticket" && method === "POST") return handleOnlineTicket(req, env, url);
+
+  if (pathname.startsWith("/api/nazo/") && method === "POST") return handleNazo(req, env, pathname.slice("/api/nazo/".length));
 
   if (pathname === "/api/ranking" && method === "GET") return handleRanking(req, env, url);
   if (pathname === "/api/ranking/me" && method === "GET") return handleRankingMe(req, env, url);

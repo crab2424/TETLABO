@@ -893,6 +893,7 @@ class PracticeManager {
     _onGoalAchieved() {
         this.isGoalAchieved = true;
         this.goalAchievedStats = this._collectStats();
+        window.GameEvents?.emit('goal', { mode: 'practice', rule: this.rule, type: this.goal.type, value: this.goal.value });
         // GOAL達成音はシングルのクリア音・QUIZ正解音と同一キー('clear')に統一。
         this._playSe('clear');
         // 達成表示だけ出して続行する（設計 §4.5-1）。ゲームは止めない。

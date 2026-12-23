@@ -1035,10 +1035,11 @@
       }
       // モードの 3 列の最下段 ⇔ フッターの 3 ボタン（RANKING / SETTINGS / REPLAYS）を列ごとに直結する。
       // フッターは中央寄せで列と横位置が揃っていないため、座標任せだと隣の列へずれる
+      const nazoShown = items.some(it => it.el.id === 'main-menu-nazo-btn'); // 3 列目の最下段は出ていないことがある
       const FOOTER_COLS = [
         ['mode-btn-zone',     'main-menu-ranking-btn'],
         ['mode-btn-online',   'main-menu-settings-btn'],
-        ['mode-btn-practice', 'main-menu-replays-btn'],
+        [nazoShown ? 'mode-btn-nazo' : 'mode-btn-practice', 'main-menu-replays-btn'],
       ];
       for (const [modeCls, footerId] of FOOTER_COLS) {
         if (dir === 'down' && curEl.classList.contains(modeCls)) {
@@ -1298,6 +1299,19 @@
     },
   });
 
+  // NAZO（public/nazo/nazo_page.js）: 左の一覧・右の入力欄やヒント・下のボタン。描き直しても data-nav-key で同じ項目へ戻る
+  register('nazo', {
+    getItems: () => $$('#nazo-container button, #nazo-answer-input').map(el => (el.tagName === 'INPUT'
+      ? { el, key: 'input', scrollAnchor: el.parentElement, onActivate: () => el.focus() }
+      : { el, key: el.dataset.navKey || el.id, scrollAnchor: el })),
+    initialIndex: (els) => {
+      const find = (test) => els.findIndex(el => el && test(el));
+      const main = find(el => el.id === 'nazo-answer-input' || el.dataset.navKey === 'next');
+      return Math.max(0, main >= 0 ? main : find(el => el.classList.contains('is-selected')));
+    },
+    escapeAction: () => document.getElementById('nazo-back'),
+  });
+
   // REPLAYS（public/app/replays.js）: 絞り込み → 各行（本体 → ★ → ⤓ → ✕ を横に）→ IMPORT / BACK
   //   各行のボタンは data-nav-key="<id>:<main|star|export|delete>"。上下は同じ種類のボタンのまま隣の行へ。
   //   リプレイを見て戻ったとき・★/削除で描き直したときは ReplaysPage.focusKey の項目へ戻す。
@@ -1515,6 +1529,23 @@
       'versus-pause-overlay',
       () => $$('#versus-pause-overlay #versus-pause-buttons button'),
       '.btn-resume'
+    );
+    // QUIZ の、盤面を残したまま終わる問題の帯（quiz/quiz.js の _showQuizHoldBar）。R でやり直し。
+    // 最後のハードドロップの連打で押してしまわないよう、出た直後の決定は捨てる
+    setupOverlayWatcher(
+      'quiz-hold-bar',
+      () => $$('#quiz-hold-buttons button').map(b => ({ el: b, key: b.id })),
+      null,
+      {
+        pageCfg: {
+          activateGuardMs: 600,
+          // 正解の返事がこの初期化より先に届いていれば、初めから戻るボタンに合わせる
+          initialIndex: (els) => document.getElementById('quiz-hold-message')?.dataset.kind === 'ok'
+            ? els.findIndex(el => el.id === 'quiz-hold-back') : 0,
+          onRestart: () => document.getElementById('quiz-hold-retry')?.click(),
+          escapeAction: () => document.getElementById('quiz-hold-back'),
+        },
+      }
     );
     // 録画の再生専用の PAUSE（core/replay.js）。ポーズキー・← → などは replay.js が先に受けるので、
     // ここへ来るのは上下・決定だけ。印の画面から戻ったときは MARKS に合わせる（ReplayManager._pauseFocusId）。

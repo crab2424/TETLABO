@@ -169,6 +169,7 @@ function initMenuAnimations(pageId = 'main-menu') {
             { sel: '.mode-btn-puyo',            cls: 'menu-enter',  delay: 3   },
             { sel: '.mode-btn-quiz',            cls: 'menu-enter',  delay: 4   },
             { sel: '.mode-btn-practice',        cls: 'menu-enter',  delay: 5   },
+            { sel: '#main-menu-nazo-btn',       cls: 'menu-enter',  delay: 6   },
             // フッターは各ボタンを個別 delay で登場させる（RANKING/SETTINGS/REPLAYSは横並びなので1つずつずらす）
             { sel: '#main-menu-ranking-btn',    cls: 'menu-enter',     delay: 4 }, // RANKING
             { sel: '#main-menu-stats-btn',      cls: 'menu-enter',     delay: 5 }, // STATS
@@ -196,6 +197,13 @@ function initMenuAnimations(pageId = 'main-menu') {
             { sel: '#stats-list',               cls: 'menu-enter',  delay: 2   },
             { sel: '#stats-hint',               cls: 'menu-enter',  delay: 3   },
             { sel: '#stats-buttons',            cls: 'menu-enter',  delay: 3   },
+        ];
+    } else if (pageId === 'nazo') {
+        targets = [
+            { sel: '#nazo-title',               cls: 'menu-enter',  delay: 0   },
+            { sel: '#nazo-list',                cls: 'menu-enter',  delay: 1   },
+            { sel: '#nazo-detail',              cls: 'menu-enter',  delay: 2   },
+            { sel: '#nazo-buttons',             cls: 'menu-enter',  delay: 3   },
         ];
     } else if (pageId === 'replays') {
         // RANKING と同じ形。行は ReplaysPage.render() が非同期で描き、順次登場もそちらが付ける

@@ -1071,6 +1071,7 @@ Object.assign(PuyoGame.prototype, {
         // 録画の締め／再生の終わり（core/replay.js）。再生のときは終了演出・リザルト・記録の保存をしない
         if (this._rec) ReplayManager.finish(this, false, this.isVersusMode ? { loser: replaySide(this) } : null);
         if (this._replay) { this._replay.onGameOver(this, false); return; }
+        window.GameEvents?.gameEnd(this, false); // core/game_events.js
 
         // 成績（STATS）: シングルの決着（数える対象でなければ何もしない）
         window.Stats?.end(this, 'ng');

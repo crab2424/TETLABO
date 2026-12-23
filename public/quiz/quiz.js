@@ -15,6 +15,73 @@
 let QUIZ_LEVELS = { tet: [], puyo: [] };
 let _isQuizLevelsLoaded = false;
 
+// ─── 番号の付かない問題（nazo/nazo.js がサーバーから受け取って渡す） ─────────
+// QUIZ_LEVELS には混ぜない（番号がずれ、STATS の問題数にも入ってしまうため）。
+//   hidden: true            成績に数えない・結果画面へ移らない（盤面を残して quiz-hold-bar を出す）
+//   tab                     並べるタブ（'nazo' は 3 つ目のタブ。出す問題があるときだけ見える）
+//   num / label             ボタンの字と見出し（番号の代わり）
+//   noGravity: true         自然に落とさない・自動で固定しない（PRACTICE と同じ値を使う）
+//   startText               始めたときに盤面の下に出す一言
+//   solved                  解いた印を付ける
+//   onEnd(result)           終わったときに呼ぶ。result = { rule, count, next, rows, over }
+let QUIZ_HIDDEN = [];
+
+function setHiddenQuizLevels(levels) {
+    QUIZ_HIDDEN = Array.isArray(levels) ? levels : [];
+    // 開いているタブに出す問題が無くなったら TET へ戻す
+    if (currentQuizRule === 'nazo' && !_hiddenQuizLevels('nazo').length) currentQuizRule = 'tet';
+    if (document.getElementById('quiz-check-page')?.classList.contains('active')) renderQuizCheck();
+}
+
+function _hiddenQuizLevels(tab) {
+    return QUIZ_HIDDEN.filter(l => l.tab === tab);
+}
+
+// 問題の見出し（「TET - 3」など）。一覧・準備画面・試合中・ポーズ・結果画面で共用
+function quizLevelLabel(level, sep = ' - ') {
+    if (level.hidden) return level.label;
+    const idx = (QUIZ_LEVELS[level.rule] || []).findIndex(l => l.id === level.id);
+    return `${level.rule === 'tet' ? 'TET' : 'PUYO'}${sep}${idx >= 0 ? idx + 1 : '?'}`;
+}
+
+// 目標の 1 行。番号の付かない問題には無いことがある
+function quizGoalText(level) {
+    const d = level.clearCondition && level.clearCondition.description;
+    return d ? `GOAL: ${d}` : '';
+}
+
+function _escQuizText(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// 盤面を文字の段にする（上から。上のほうの空の段は書かない）。
+// テト 10 列: IOTJLSZ・おじゃま G ／ ぷよ 6 列: 赤R 青B 紫P 緑G 黄Y・おじゃま O ／ 空き .
+const _QUIZ_TET_CHARS = 'IOTJLSZG';
+const _QUIZ_NEXT_CHARS = 'IOTJLSZ';
+const _QUIZ_PUYO_CHARS = '.RBPGYO';
+
+function quizBoardRows(game, rule) {
+    let rows;
+    if (rule === 'puyo') {
+        rows = game.field.map(r => Array.from(r, c => _QUIZ_PUYO_CHARS[c] || '.').join(''));
+    } else {
+        const grid = new Map();
+        let top = ROWS_COUNT;
+        for (const b of game.field.blocks) {
+            grid.set(`${b.x},${b.y}`, _QUIZ_TET_CHARS[b.type] || 'G');
+            top = Math.min(top, b.y);
+        }
+        rows = [];
+        for (let y = top; y < ROWS_COUNT; y++) {
+            let row = '';
+            for (let x = 0; x < COLS_COUNT; x++) row += grid.get(`${x},${y}`) || '.';
+            rows.push(row);
+        }
+    }
+    while (rows.length && /^\.*$/.test(rows[0])) rows.shift();
+    return rows;
+}
+
 async function loadQuizLevels() {
     if (_isQuizLevelsLoaded) return;
     try {
@@ -135,7 +202,9 @@ class QuizManager {
         this.isClear       = false;
         this.isFailed      = false;
 
-        // 成績（STATS）: この挑戦を数え始める（エディタの試遊は stats.js 側で弾く）
+        this._applyHiddenRules(levelData, gameInstance);
+
+        // 成績（STATS）: この挑戦を数え始める（エディタの試遊・番号の付かない問題は stats.js 側で弾く）
         window.Stats?.beginQuiz({
             game: gameInstance, level: levelData,
             no: (QUIZ_LEVELS[levelData.rule] || []).findIndex(l => l.id === levelData.id) + 1,
@@ -146,6 +215,24 @@ class QuizManager {
         } else {
             this._startPuyo(levelData, gameInstance);
         }
+    }
+
+    // ─── 自然落下と自動固定を止める（noGravity の問題だけ） ─────────
+    // 盤面の部品はほかのモードと使い回すので、destroy() で必ず外す
+    _applyHiddenRules(levelData, game) {
+        if (!levelData.noGravity) return;
+        game.practiceNoLock = true;
+        if (levelData.rule === 'tet') game.gravityDisabled = true;
+        else game.practiceFallMs = 0;
+        this._noGravityApplied = true;
+    }
+
+    _clearHiddenRules(game) {
+        if (!this._noGravityApplied) return;
+        delete game.practiceNoLock;
+        delete game.practiceFallMs;
+        if (game.gravityDisabled) game.gravityDisabled = false;
+        this._noGravityApplied = false;
     }
 
     // ─── テト用初期化 ─────────────────────────
@@ -181,7 +268,7 @@ class QuizManager {
         // ミノが詰まるなどでゲームオーバーになった場合も QUIZ の失敗処理に統一する
         game.gameOver = function() {
             if (self.currentLevel && !self.isClear && !self.isFailed) {
-                self._onFailed();
+                self._onFailed(true);
             } else {
                 if (self._originalGameOver) self._originalGameOver.call(this);
             }
@@ -410,7 +497,7 @@ class QuizManager {
         // ※ PuyoGame のゲームオーバー処理の実体は _beginGameOver() であり gameOver() ではない
         puyoGame._beginGameOver = function() {
             if (self.currentLevel && !self.isClear && !self.isFailed) {
-                self._onFailed();
+                self._onFailed(true);
             } else {
                 if (self._originalBeginGameOver) self._originalBeginGameOver.call(this);
             }
@@ -730,6 +817,7 @@ class QuizManager {
     // ─── クリア時処理 ─────────────────────────────
     _onClear() {
         if (this.isClear || this.isFailed) return;
+        if (this.currentLevel?.hidden) { this._onHiddenEnd(); return; }
         this.isClear = true;
         window.Stats?.endQuiz('ok'); // 成績（STATS）
         // 正解音はシングルのクリア音・PRACTICEのGOAL達成音と同一キー('clear')に統一。
@@ -748,8 +836,9 @@ class QuizManager {
     }
 
     // ─── 失敗時処理 ──────────────────────────────
-    _onFailed() {
+    _onFailed(over = false) {
         if (this.isClear || this.isFailed) return;
+        if (this.currentLevel?.hidden) { this._onHiddenEnd(over); return; }
         this.isFailed = true;
         window.Stats?.endQuiz('ng'); // 成績（STATS）
         // 不正解音はゲームオーバー音と統一。_onFailed は本来の gameOver() を
@@ -766,6 +855,26 @@ class QuizManager {
                 showQuizResult(false, level);
             }
         }, 400);
+    }
+
+    // ─── 番号の付かない問題の終わり（盤面を残したまま帯を出す） ─────────
+    // over: 積み上がって終わった（置き切っていない）
+    _onHiddenEnd(over = false) {
+        this.isFailed = true; // 二重に終わらせない・やり直しのフックを終わった扱いにする
+        this._stopGame();
+        const level = this.currentLevel;
+        const game = this.gameInstance;
+        const tet = level.rule === 'tet';
+        const result = {
+            rule: level.rule,
+            count: tet ? game.lines : game.chainMax,
+            next: tet
+                ? level.nextPieces.map(t => _QUIZ_NEXT_CHARS[t]).join('')
+                : level.nextPuyoPairs.map(p => p.map(c => _QUIZ_PUYO_CHARS[c]).join('')).join(','),
+            rows: quizBoardRows(game, level.rule),
+            over,
+        };
+        _showQuizHoldBar(level, result);
     }
 
     // ─── ゲームインスタンスの停止 ─────────────────
@@ -797,6 +906,9 @@ class QuizManager {
 
     // ─── 後片付け ─────────────────────────────────
     destroy() {
+        _hideQuizHoldBar();
+        if (this.gameInstance) this._clearHiddenRules(this.gameInstance);
+
         // リザルトへの予約と終了演出（CLEAR!/FAILED...）を取り消す。残すと、やり直した後で
         // 前の試合のリザルト画面へ飛ぶ
         if (this._resultTimer) { clearTimeout(this._resultTimer); this._resultTimer = null; }
@@ -932,10 +1044,8 @@ function _setQuizResultPage(isSuccess, levelData, currentIdx) {
 
     const levelEl = document.getElementById('quiz-result-level');
     if (levelEl && levelData) {
-        const ruleLabel  = levelData.rule === 'tet' ? 'TET' : 'PUYO';
-        const levelNum   = (currentIdx >= 0) ? currentIdx + 1 : '?';
         const diffStars  = _renderDiffStars(levelData.diff);
-        levelEl.innerHTML = `${ruleLabel} - ${levelNum}${diffStars ? `&nbsp;<span style="font-size:0.75em;">${diffStars}</span>` : ""}`;
+        levelEl.innerHTML = `${quizLevelLabel(levelData)}${diffStars ? `&nbsp;<span style="font-size:0.75em;">${diffStars}</span>` : ""}`;
     }
 
     const condEl = document.getElementById('quiz-result-condition');
@@ -1029,10 +1139,13 @@ function _setQuizLevelListMessage(listEl, text) {
 async function renderQuizCheck() {
     const token = ++_quizRenderToken;
 
-    ['tet', 'puyo'].forEach(r => {
+    ['tet', 'puyo', 'nazo'].forEach(r => {
         const btn = document.getElementById(`quiz-rule-${r}`);
         if (btn) btn.classList.toggle('active', r === currentQuizRule);
     });
+    // 3 つ目のタブは、出す問題があるときだけ
+    const nazoTab = document.getElementById('quiz-rule-nazo');
+    if (nazoTab) nazoTab.style.display = _hiddenQuizLevels('nazo').length ? '' : 'none';
 
     const listEl = document.getElementById('quiz-level-list');
     if (!listEl) return;
@@ -1053,20 +1166,22 @@ async function renderQuizCheck() {
 
     const levels = QUIZ_LEVELS[currentQuizRule] || [];
     const cleared = (window.Stats && window.Stats.getQuizCleared) ? window.Stats.getQuizCleared() : {};
-    levels.forEach((level, idx) => {
+    const addButton = (level, num, isCleared) => {
         const btn = document.createElement('button');
         btn.className = 'quiz-level-btn';
         btn.dataset.levelId = level.id;
-        if (cleared[level.id]) btn.classList.add('quiz-level-cleared'); // 解いたことのある問題（成績 STATS）
+        if (isCleared) btn.classList.add('quiz-level-cleared'); // 解いたことのある問題（成績 STATS）
         const diffStars = _renderDiffStars(level.diff);
-        btn.innerHTML = `<span class="quiz-level-num">${idx + 1}</span>${diffStars ? `<span class="quiz-level-diff">${diffStars}</span>` : ''}`;
+        btn.innerHTML = `<span class="quiz-level-num">${_escQuizText(num)}</span>${diffStars ? `<span class="quiz-level-diff">${diffStars}</span>` : ''}`;
         btn.onclick = () => {
             currentQuizLevel = level;
             // 【変更】ゲームを即座に開始せず、選択したレベルを保持して準備画面（mode-check）へ遷移する
             switchPage('mode-check');
         };
         listEl.appendChild(btn);
-    });
+    };
+    _hiddenQuizLevels(currentQuizRule).forEach(level => addButton(level, level.num, level.solved));
+    levels.forEach((level, idx) => addButton(level, idx + 1, cleared[level.id]));
 
     if (needsLoad && typeof replayMenuEnter === 'function') replayMenuEnter(listEl);
     if (window.FocusNav) window.FocusNav.refresh();
@@ -1075,6 +1190,8 @@ async function renderQuizCheck() {
 // ─── QUIZレベル開始 ──────────────────────────
 async function startQuizLevel(levelData) {
     if (!levelData) return;
+    // 番号の付かない問題のやり直し（直前も同じ問題）は、開始キー待ちとカウントダウンを挟まない
+    const instant = !!levelData.hidden && window._quizManager?.currentLevel?.id === levelData.id;
 
     currentQuizLevel = levelData;
 
@@ -1118,11 +1235,9 @@ async function startQuizLevel(levelData) {
     const descEl      = document.getElementById('quiz-field-info-desc');
     const goalEl      = document.getElementById('quiz-field-info-goal');
     if (ruleTitleEl || descEl || goalEl) {
-        const ruleLabel = levelData.rule === 'tet' ? 'TET' : 'PUYO';
-        const levelNum  = (QUIZ_LEVELS[levelData.rule] || []).findIndex(l => l.id === levelData.id) + 1;
-        if (ruleTitleEl) ruleTitleEl.textContent = `${ruleLabel} — ${levelNum}`;
+        if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(levelData, ' — ');
         if (descEl)      descEl.textContent      = levelData.description;
-        if (goalEl)      goalEl.textContent      = `GOAL: ${levelData.clearCondition.description}`;
+        if (goalEl)      goalEl.textContent      = quizGoalText(levelData);
     }
 
     // ─── ルールに応じてゲームインスタンスを準備 ───
@@ -1145,6 +1260,12 @@ async function startQuizLevel(levelData) {
         pg.currentMode  = 'quiz';
         pg.isVersusMode = false;
         pg.isCpuControlled = false;
+        // PUYO シングルの準備画面・VS 設定・PRACTICE が残した値を外して既定へ戻す（盤面の部品は使い回し）。
+        // 残っていると、消える個数・色数・落下の速さが変わって問題が成り立たない
+        delete pg.vsEraseCount;
+        delete pg.vsColorCount;
+        delete pg.practiceFallMs;
+        delete pg.practiceNoLock;
 
         switchPage('game');
 
@@ -1160,6 +1281,14 @@ async function startQuizLevel(levelData) {
         // ロードした盤面を画面に即座に反映
         if (typeof pg._render === 'function') pg._render();
 
+        if (instant) {
+            if (pg.state !== 'idle') return;
+            pg.state = 'starting';
+            _showQuizStartText(levelData);
+            pg._startGameplay();
+            return;
+        }
+
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
             // ★ PUYO シングルと同じく、カウントダウン中も DAS をチャージしておく（game/puyo/lifecycle.js start()）。
@@ -1170,6 +1299,7 @@ async function startQuizLevel(levelData) {
             pg._startCountdownDas();
             runCountdown('countdown-overlay', 'countdown-text', () => {
                 if (pg.state !== 'starting') return;
+                _showQuizStartText(levelData);
                 pg._startGameplay();
             }, null, undefined, false, pg.clock);
         });
@@ -1207,13 +1337,64 @@ async function startQuizLevel(levelData) {
         if (typeof tg.drawNext === 'function') tg.drawNext();
         if (typeof tg.drawHold === 'function') tg.drawHold();
 
+        if (instant) {
+            _showQuizStartText(levelData);
+            tg._startGameplay();
+            return;
+        }
+
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
             runCountdown('countdown-overlay', 'countdown-text', () => {
+                _showQuizStartText(levelData);
                 tg._startGameplay();
             }, null);
         });
     }
+}
+
+// ─── 番号の付かない問題の帯（盤面を残したまま、下に一言とボタンを出す） ─────────
+// 開閉はフォーカス操作（app/focus_nav.js の setupOverlayWatcher）が class="active" を見て追う
+function _showQuizStartText(level) {
+    const el = document.getElementById('quiz-hold-start');
+    if (el) el.textContent = (level && level.startText) || '';
+}
+
+function _setQuizHoldMessage(text, kind) {
+    const el = document.getElementById('quiz-hold-message');
+    if (!el) return;
+    el.textContent = text || '';
+    el.dataset.kind = kind || '';
+}
+
+function _hideQuizHoldBar() {
+    document.getElementById('quiz-hold-bar')?.classList.remove('active');
+    _showQuizStartText(null);
+}
+
+function _showQuizHoldBar(level, result) {
+    const bar = document.getElementById('quiz-hold-bar');
+    if (!bar) return;
+    _setQuizHoldMessage(result.over ? '置ききれなかった' : '', '');
+    document.getElementById('quiz-hold-retry').onclick = () => startQuizLevel(level);
+    const back = document.getElementById('quiz-hold-back');
+    back.querySelector('span:last-child').textContent = level.backLabel || 'LEVEL SELECT';
+    back.onclick = () => {
+        if (typeof level.onBack === 'function') level.onBack();
+        else handlePauseAction('quiz-levelselect');
+    };
+    bar.classList.add('active');
+    if (typeof level.onEnd !== 'function') return;
+    // 返事が来るまでにやり直されていたら、前の回の一言は出さない
+    const manager = window._quizManager;
+    Promise.resolve(level.onEnd(result)).then(res => {
+        if (!res || window._quizManager !== manager || !manager.isFailed) return;
+        if (res.message) _setQuizHoldMessage(res.message, res.kind);
+        if (res.kind === 'ok') {
+            window.SeManager?.play('clear');
+            window.FocusNav?.restoreFocus('quiz-hold-back');
+        }
+    }).catch(e => console.error(e));
 }
 
 // ─── QUIZプレビュー表示・待機機能（追加） ────────────────
@@ -1277,14 +1458,12 @@ function _showQuizFieldHeader(levelData) {
     if (!overlay) return;
     if (levelData) {
         overlay.style.display = 'block';
-        const ruleLabel   = levelData.rule === 'tet' ? 'TET' : 'PUYO';
-        const levelNum    = (QUIZ_LEVELS[levelData.rule] || []).findIndex(l => l.id === levelData.id) + 1;
         const ruleTitleEl = document.getElementById('quiz-field-info-rule-title');
         const descEl      = document.getElementById('quiz-field-info-desc');
         const goalEl      = document.getElementById('quiz-field-info-goal');
-        if (ruleTitleEl) ruleTitleEl.textContent = `${ruleLabel} — ${levelNum}`;
+        if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(levelData, ' — ');
         if (descEl)      descEl.textContent      = levelData.description;
-        if (goalEl)      goalEl.textContent      = `GOAL: ${levelData.clearCondition.description}`;
+        if (goalEl)      goalEl.textContent      = quizGoalText(levelData);
     } else {
         overlay.style.display = 'none';
         // NEXTキャンバスもクリア

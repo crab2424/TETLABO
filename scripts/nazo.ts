@@ -1,0 +1,202 @@
+// ─────────────────────────────────────────────
+// nazo.ts — NAZO のデータを検査して D1 へ上げる（作者の手元だけで使う）
+//
+//   pnpm nazo check          手元のファイルを検査する（通信しない）
+//   pnpm nazo push           検査してから開発用 D1（プレビューと pnpm dev が見る）へ上げる
+//   pnpm nazo push --local   手元だけの D1（wrangler dev --local が見る）へ上げる
+//   pnpm nazo push --prod    本番 D1 へ上げる（確認の言葉を打つまで進まない）
+//
+// データの置き場所は git 管理外の source_assets/memory/mode/nazo/data/（_meta.json と 1 問 1 ファイル）。
+// 中身（問題文・答え）をこのファイルやコミットに書かないこと（リポジトリは公開）。
+// ─────────────────────────────────────────────
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+import { type Answers, type NazoItem, type NazoMeta, judgeStep, progressOf } from "../worker/nazo_core.ts";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const DATA = join(ROOT, "source_assets/memory/mode/nazo/data");
+
+/** 手元のファイルの形。D1 へは doc・tests を落とし、requires を k に直して上げる */
+interface Source extends Omit<NazoItem, "level"> {
+  /** 作者用の名前（ファイル名と同じ）。外には出さない */
+  doc: string;
+  /** 盤面は文字の段（rows）と NEXT の文字（next）で書く */
+  level?: { rule: "tet" | "puyo"; rows?: string[]; next: string[]; [key: string]: unknown };
+  /** [送る文字列, 期待する結果, 何段目か（省略時 0）] */
+  tests: [string, "ok" | "near" | "ng" | "none", number?][];
+}
+
+const errors: string[] = [];
+const fail = (msg: string) => errors.push(msg);
+
+function readJson<T>(file: string): T {
+  return JSON.parse(readFileSync(join(DATA, file), "utf8")) as T;
+}
+
+function loadSources(): Source[] {
+  const files = readdirSync(DATA).filter((f) => f.endsWith(".json") && !f.startsWith("_"));
+  const list = files.map((f) => {
+    const src = readJson<Source>(f);
+    src.doc = f.replace(/\.json$/, "");
+    if (!src.k) {
+      // 外に出す名前は最初の 1 回だけ作って書き戻す。公開後は変えない（遊んでいる人の進み具合が切れる）
+      src.k = "k" + randomBytes(4).toString("hex");
+      const { doc: _doc, k, ...rest } = src;
+      writeFileSync(join(DATA, f), JSON.stringify({ k, ...rest }, null, 2) + "\n");
+      console.log(`${src.doc}: 外に出す名前を作りました（${k}）`);
+    }
+    return src;
+  });
+  return list.sort((a, b) => a.chapter - b.chapter || order(a) - order(b));
+}
+
+const order = (s: Source) => (s as unknown as { sort?: number }).sort ?? 0;
+
+// ── 盤面の文字を quiz.js の番号に直す ──────────────────────────────────
+const TET_CELL: Record<string, number> = { ".": 0, I: 1, O: 2, T: 3, J: 4, L: 5, S: 6, Z: 7, "#": 8 };
+const TET_NEXT = "IOTJLSZ";
+const PUYO_CELL = ".RBPGYO";
+
+function toLevel(src: Source): NazoItem["level"] {
+  const lv = src.level;
+  if (!lv) return undefined;
+  const { rows = [], next, ...rest } = lv;
+  const cell = (c: string) => (lv.rule === "tet" ? TET_CELL[c] : PUYO_CELL.indexOf(c));
+  const width = lv.rule === "tet" ? 10 : 6;
+  const field = rows.map((r) => {
+    const cells = [...r].map(cell);
+    if (cells.length !== width || cells.some((c) => c === undefined || c < 0)) fail(`${src.doc}: 盤面の段がおかしい「${r}」`);
+    return cells;
+  });
+  if (lv.rule === "tet") {
+    const nextPieces = next.map((c) => TET_NEXT.indexOf(c));
+    if (nextPieces.some((n) => n < 0)) fail(`${src.doc}: NEXT がおかしい`);
+    return { ...rest, initialField: field, nextPieces };
+  }
+  const nextPuyoPairs = next.map((p) => [...p].map((c) => PUYO_CELL.indexOf(c)));
+  if (nextPuyoPairs.some((p) => p.length !== 2 || p.some((n) => n < 1))) fail(`${src.doc}: NEXT がおかしい`);
+  return { ...rest, initialPuyoField: field, nextPuyoPairs };
+}
+
+function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
+  const sources = loadSources();
+  const byDoc = new Map(sources.map((s) => [s.doc, s.k]));
+  const toK = (doc: string, where: string) => {
+    const k = byDoc.get(doc);
+    if (!k) fail(`${where}: 「${doc}」という問題が無い`);
+    return k ?? "";
+  };
+  const items = sources.map((src) => {
+    const { doc, tests: _tests, level: _level, ...rest } = src;
+    delete (rest as { sort?: number }).sort;
+    return { ...rest, requires: src.requires.map((d) => toK(d, doc)), level: toLevel(src) } as NazoItem;
+  });
+  const meta = readJson<NazoMeta>("_meta.json");
+  return { meta: { ...meta, entry: toK(meta.entry, "_meta") }, items, sources };
+}
+
+// ── 検査 ────────────────────────────────────────────────────────────────
+function check({ items, sources }: ReturnType<typeof build>) {
+  const seen = new Set<string>();
+  for (const [i, src] of sources.entries()) {
+    if (seen.has(src.k)) fail(`${src.doc}: k が重なっている`);
+    seen.add(src.k);
+    if (src.k.includes(src.doc)) fail(`${src.doc}: k から問題の名前が読める`);
+    if (src.hints.length !== 3) fail(`${src.doc}: ヒントが 3 段でない`);
+    if (!src.tests?.some(([, want]) => want === "ok")) fail(`${src.doc}: 正解になる tests が無い`);
+    for (const [str, want, step = 0] of src.tests ?? []) {
+      const got = judgeStep(items[i].steps[step], str).r;
+      if (got !== want) fail(`${src.doc}: 「${str}」は ${want} のはずが ${got}`);
+    }
+  }
+
+  // tests の正解だけを使って、最後まで開くか
+  const answers: Answers = {};
+  for (const src of sources) {
+    answers[src.k] = src.steps.map((_, step) => src.tests.find(([, want, s = 0]) => want === "ok" && s === step)?.[0] ?? "");
+  }
+  const { solved } = progressOf(items, answers);
+  for (const src of sources) if (!solved.has(src.k)) fail(`${src.doc}: 正解を順に入れても開かない・解けない`);
+
+  checkLeak(sources);
+}
+
+/** 問題文・ページの文・ヒント・盤面が、公開されるファイルに無いか */
+function checkLeak(sources: Source[]) {
+  const secrets = new Map<string, string>();
+  const collect = (doc: string, v: unknown) => {
+    if (typeof v === "string") {
+      if (/^[-.#A-Z*/:,|0-9a-z_]*$/.test(v)) {
+        if (v.length >= 16) secrets.set(v, doc); // 盤面の並び
+        return;
+      }
+      for (const part of v.split(/[。\n「」]/)) if (part.trim().length >= 10) secrets.set(part.trim(), doc);
+    } else if (v && typeof v === "object") Object.values(v).forEach((x) => collect(doc, x));
+  };
+  for (const s of sources) {
+    collect(s.doc, { blocks: s.blocks, steps: s.steps, hints: s.hints, page: s.page, say: s.say, tests: s.tests });
+    if (s.level) collect(s.doc, { rows: s.level.rows?.join("/"), startText: s.level.startText });
+    collect(s.doc, s.k + "/".repeat(16 - Math.min(16, s.k.length)));
+    secrets.set(s.k, s.doc);
+  }
+  const listed = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 })
+    .split("\n")
+    .filter(Boolean);
+  const dist = existsSync(join(ROOT, "dist"))
+    ? readdirSync(join(ROOT, "dist"), { recursive: true, encoding: "utf8" }).map((f) => join("dist", f))
+    : [];
+  for (const f of [...listed, ...dist]) {
+    const path = join(ROOT, f);
+    if (!/\.(m?[jt]sx?|json|html|css|md|txt|sql|svg|cjs|jsonc)$/.test(f) || !existsSync(path) || statSync(path).size > 8 << 20) continue;
+    const text = readFileSync(path, "utf8");
+    for (const [s, doc] of secrets) if (text.includes(s)) fail(`漏れ: ${doc} の中身が ${f} にある`);
+  }
+}
+
+// ── D1 へ上げる ─────────────────────────────────────────────────────────
+const quote = (s: string) => `'${s.replaceAll("'", "''")}'`;
+
+async function push({ meta, items }: ReturnType<typeof build>, flags: Set<string>) {
+  const prod = flags.has("--prod");
+  const local = flags.has("--local");
+  const db = prod ? "tetlabo" : "tetlabo-dev";
+  if (prod) {
+    if (local) throw new Error("--prod と --local は同時に使えません");
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    const word = await rl.question(`本番（${db}）へ ${items.length} 問を上げて公開します。続けるなら「公開」と打ってください: `);
+    rl.close();
+    if (word.trim() !== "公開") return console.log("やめました。");
+  }
+
+  const rev = Date.now();
+  const rows: [string, number, unknown][] = [["_meta", -1, meta], ...items.map((it, i): [string, number, unknown] => [it.k, i, it])];
+  // 新しい行を書いてから古い回の行を消す（途中で止まっても、遊んでいる人の画面が空にならない）
+  const sql = rows
+    .map(([k, sort, body]) => `INSERT OR REPLACE INTO nazo_items (k, sort, body, rev) VALUES (${quote(k)}, ${sort}, ${quote(JSON.stringify(body))}, ${rev});`)
+    .concat(`DELETE FROM nazo_items WHERE rev <> ${rev};`)
+    .join("\n");
+  const out = join(DATA, ".out");
+  mkdirSync(out, { recursive: true });
+  const file = join(out, `${db}.sql`);
+  writeFileSync(file, sql + "\n");
+  execFileSync("npx", ["wrangler", "d1", "execute", db, local ? "--local" : "--remote", "--yes", "--file", file], { cwd: ROOT, stdio: "inherit" });
+  console.log(`${local ? "手元の " : ""}${db} へ ${items.length} 問を上げました。`);
+}
+
+const [command, ...rest] = process.argv.slice(2);
+if (command !== "check" && command !== "push") {
+  console.log("使い方: pnpm nazo check | push [--local | --prod]");
+  process.exit(1);
+}
+const built = build();
+check(built);
+if (errors.length) {
+  console.error(errors.map((e) => `✗ ${e}`).join("\n"));
+  process.exit(1);
+}
+console.log(`検査: ${built.items.length} 問、問題なし`);
+if (command === "push") await push(built, new Set(rest));

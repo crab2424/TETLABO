@@ -1,0 +1,311 @@
+/* ─────────────────────────────────────────────
+   NAZO（public/nazo/nazo_page.js が描画）
+───────────────────────────────────────────── */
+.mode-btn-nazo {
+  position: relative;
+  border-color: rgba(214, 188, 130, 0.35);
+}
+.mode-btn-nazo:hover,
+.mode-btn-nazo.is-focused {
+  background: rgba(214, 188, 130, 0.12);
+  border-color: #d6bc82;
+}
+.mode-btn-nazo .mode-btn-icon,
+.mode-btn-nazo .mode-btn-label {
+  color: #d6bc82;
+}
+/* 遊んでいる間に進んだ */
+.mode-btn-nazo.has-news::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d6bc82;
+}
+
+#nazo-page.active {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  min-height: calc(100vh - 48px);
+  padding: 32px 16px;
+  box-sizing: border-box;
+}
+#nazo-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 880px;
+  padding: 32px 28px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+#nazo-title {
+  min-height: 1.3em;
+  text-align: center;
+}
+#nazo-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  min-height: 380px;
+}
+#nazo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 200px;
+}
+#nazo-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+#nazo-buttons {
+  display: flex;
+  justify-content: space-between;
+}
+.nazo-chapter,
+.nazo-subheading {
+  margin: 8px 0 0;
+  font-family: "Orbitron", "Noto Sans JP", monospace;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+}
+.nazo-item {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+.nazo-item.is-selected {
+  border-color: #d6bc82;
+  color: #d6bc82;
+}
+.nazo-mark {
+  color: #d6bc82;
+}
+#nazo-list .nazo-text {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.nazo-heading {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #d6bc82;
+}
+.nazo-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.9;
+  white-space: pre-line;
+  color: var(--text);
+}
+.nazo-text.is-center {
+  text-align: center;
+}
+.nazo-text.is-big {
+  margin: 32px 0 8px;
+  text-align: center;
+  font-family: "Orbitron", monospace;
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: 10px;
+  line-height: 1.2;
+}
+
+.nazo-cells {
+  display: grid;
+  width: max-content;
+  margin: 0 auto;
+}
+.nazo-cells > i {
+  background-size: 100% 100%;
+}
+.nazo-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.nazo-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 78px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+.nazo-tile-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Orbitron", monospace;
+  font-size: 58px;
+  font-weight: 900;
+  color: #fff;
+  opacity: 0.38;
+}
+
+.nazo-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.nazo-answer .menu-btn {
+  width: 180px;
+  padding: 16px;
+}
+.nazo-input {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+.nazo-input-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 56px;
+  border: 2px solid var(--box-color, var(--field-border));
+  border-radius: 6px;
+  background: var(--panel-bg);
+  font-family: "Orbitron", "Noto Sans JP", monospace;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text);
+}
+.nazo-input > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  /* iOS は 16px 未満の入力欄で画面を拡大する */
+  font-size: 16px;
+  cursor: text;
+}
+.nazo-input:focus-within .nazo-input-box.is-cursor {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+}
+body.input-mode-kbd .nazo-input.is-focused {
+  outline-offset: 6px;
+}
+
+.nazo-message {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
+}
+.nazo-message[data-kind="ok"] {
+  color: var(--success);
+}
+.nazo-message[data-kind="near"] {
+  color: #f5c542;
+}
+.nazo-hints {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.nazo-hints .menu-btn {
+  padding: 8px 16px;
+  font-size: 12px;
+}
+.nazo-hint {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+}
+.nazo-hint b {
+  flex-shrink: 0;
+  font-family: "Orbitron", monospace;
+  font-size: 11px;
+  line-height: 2;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+/* 戻ってきたページ */
+.nazo-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 26px 18px;
+  border: 1px solid rgba(214, 188, 130, 0.45);
+  border-radius: 6px;
+  background: rgba(214, 188, 130, 0.07);
+}
+.nazo-paper-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.nazo-paper-foot .nazo-cells {
+  margin: 0;
+}
+.nazo-stamp {
+  opacity: 0.75;
+}
+.nazo-actions {
+  display: flex;
+  justify-content: center;
+}
+.nazo-actions .menu-btn {
+  width: 240px;
+}
+.nazo-past {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  opacity: 0.7;
+}
+
+@media (max-width: 720px) {
+  #nazo-columns {
+    flex-direction: column;
+  }
+  #nazo-list {
+    flex-basis: auto;
+    width: 100%;
+  }
+  #nazo-detail {
+    width: 100%;
+  }
+  .nazo-text.is-big {
+    font-size: 40px;
+    letter-spacing: 6px;
+  }
+}

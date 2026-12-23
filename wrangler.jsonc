@@ -10,6 +10,9 @@
   // routes を書くと workers.dev が既定で無効になるため明示する（プレビュー版のURLと、旧URLのお知らせ画面を残す）
   "workers_dev": true,
   "preview_urls": true,
+  // wrangler dev（手元）だけの設定。書かないと routes のドメインが自分のホスト名になり、手元なのに
+  // PROD_HOST 扱い＝開発DBを見ない・Discord ログインの戻り先も通らない（worker/env.ts pickDb）
+  "dev": { "host": "localhost:5173" },
   "observability": {
     "enabled": true,
   },
@@ -36,6 +39,11 @@
       // ログイン・設定の同期がそろう）。本番の DB には付けない（localhost から本番データに触れない）
       "remote": true,
     },
+  ],
+  // NAZO の答え・ヒントの回数制限（worker/nazo.ts）。1 分あたり、端末ごと／回線ごと
+  "ratelimits": [
+    { "name": "NAZO_DEVICE_LIMIT", "namespace_id": "2801", "simple": { "limit": 30, "period": 60 } },
+    { "name": "NAZO_IP_LIMIT", "namespace_id": "2802", "simple": { "limit": 300, "period": 60 } },
   ],
   "vars": {
     "DISCORD_CLIENT_ID": "1549580482486730763",

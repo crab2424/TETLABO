@@ -65,6 +65,7 @@ Object.assign(PuyoGame.prototype, {
         this.lastTime = this.clock.now();
         this._startTimer();
         this._loop();
+        window.GameEvents?.gameStart(this); // core/game_events.js
     },
 
     // カウントダウン中（state==='starting'）から試合のループを回す。
