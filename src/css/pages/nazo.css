@@ -26,22 +26,24 @@
   background: #d6bc82;
 }
 
+/* 高さを画面に合わせ、中身は右の枠の中だけで送る（CREDITS・CHANGELOG と同じ） */
 #nazo-page.active {
   display: flex;
   justify-content: center;
   align-items: center;
   align-self: stretch;
-  min-height: calc(100vh - 48px);
-  padding: 32px 16px;
+  height: calc(100vh - 48px);
+  padding: 16px;
   box-sizing: border-box;
 }
 #nazo-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   width: 100%;
   max-width: 880px;
-  padding: 32px 28px;
+  height: min(680px, 100%);
+  padding: 28px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -53,26 +55,71 @@
 }
 #nazo-columns {
   display: flex;
-  align-items: flex-start;
   gap: 28px;
-  min-height: 380px;
+  flex: 1;
+  min-height: 0;
 }
 #nazo-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 0 0 200px;
+  flex: 0 0 208px;
+  min-height: 0;
+  overflow-y: auto;
+  /* フォーカスの枠が切れないように */
+  margin: -4px;
+  padding: 4px;
+}
+#nazo-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+#nazo-tabs {
+  display: flex;
+  gap: 10px;
+}
+#nazo-tabs:empty {
+  display: none;
+}
+#nazo-tabs .opt-btn {
+  flex: 1;
+  padding: 9px 12px;
+  font-size: 12px;
 }
 #nazo-detail {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 12px 4px;
+}
+/* 枠の高さに合わせて縮めない（はみ出した分は送る） */
+#nazo-detail > * {
+  flex-shrink: 0;
 }
 #nazo-buttons {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 16px;
+}
+#nazo-buttons .menu-btn {
+  flex-shrink: 0;
+}
+#nazo-note {
+  flex: 1;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--text-dim);
 }
 .nazo-chapter,
 .nazo-subheading {
@@ -96,6 +143,9 @@
 .nazo-mark {
   color: #d6bc82;
 }
+.nazo-item.is-solved .nazo-mark {
+  color: var(--success);
+}
 #nazo-list .nazo-text {
   margin-top: 8px;
   font-size: 12px;
@@ -117,6 +167,10 @@
 }
 .nazo-text.is-center {
   text-align: center;
+}
+.nazo-text.is-dim {
+  margin-top: 32px;
+  color: var(--text-dim);
 }
 .nazo-text.is-big {
   margin: 32px 0 8px;
@@ -153,19 +207,6 @@
   border-radius: 8px;
   background: var(--panel-bg);
 }
-.nazo-tile-ghost {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Orbitron", monospace;
-  font-size: 58px;
-  font-weight: 900;
-  color: #fff;
-  opacity: 0.38;
-}
-
 .nazo-answer {
   display: flex;
   flex-wrap: wrap;
@@ -178,40 +219,18 @@
   padding: 16px;
 }
 .nazo-input {
-  position: relative;
-  display: flex;
-  gap: 8px;
-}
-.nazo-input-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 56px;
-  border: 2px solid var(--box-color, var(--field-border));
-  border-radius: 6px;
+  width: 260px;
+  padding: 14px 16px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
   background: var(--panel-bg);
-  font-family: "Orbitron", "Noto Sans JP", monospace;
-  font-size: 26px;
-  font-weight: 700;
+  font-family: var(--font-main);
+  font-size: 18px;
   color: var(--text);
 }
-.nazo-input > input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  /* iOS は 16px 未満の入力欄で画面を拡大する */
-  font-size: 16px;
-  cursor: text;
-}
-.nazo-input:focus-within .nazo-input-box.is-cursor {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
-}
-body.input-mode-kbd .nazo-input.is-focused {
-  outline-offset: 6px;
+.nazo-input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .nazo-message {
@@ -286,23 +305,158 @@ body.input-mode-kbd .nazo-input.is-focused {
 .nazo-actions .menu-btn {
   width: 240px;
 }
-.nazo-past {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  opacity: 0.7;
+/* 解けたその場に出たページ */
+.nazo-paper.is-new {
+  animation: pageFade 0.6s ease-out 0.4s both;
+}
+/* QUIZ の盤面の上に出すとき */
+#quiz-hold-extra .nazo-paper {
+  gap: 10px;
+  padding: 14px 14px 10px;
+}
+#quiz-hold-extra .nazo-heading {
+  font-size: 15px;
+}
+#quiz-hold-extra .nazo-text {
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* ─── ロゴ（nazo.js の renderRuns）。色は 1 文字ずつ、いつものグラデーションと同じ並びで付ける ─── */
+.nazo-logo {
+  background: none;
+}
+.nazo-logo > span {
+  position: relative;
+  display: inline-block;
+  color: color-mix(in srgb, var(--accent2) var(--p), var(--accent));
+  -webkit-text-fill-color: currentColor;
+}
+.nazo-logo > .is-faint {
+  -webkit-text-fill-color: transparent;
+}
+/* 薄い本体と、色のずれた 2 枚の切れ端。3 枚とも飛び飛びに動かす */
+.nazo-logo > .is-faint::before,
+.nazo-logo > .is-faint::after {
+  content: attr(data-ch);
+  position: absolute;
+  top: 0;
+  left: 0;
+  -webkit-text-fill-color: currentColor;
+}
+.nazo-logo > .is-faint::before {
+  opacity: var(--a);
+  animation: nazoGlitchBase 2.6s steps(1, end) calc(var(--i) * -0.37s) infinite;
+}
+.nazo-logo > .is-faint::after {
+  opacity: 0;
+  color: #7df3ff;
+  text-shadow: 0.06em 0 #ff4f8b;
+  animation: nazoGlitchSlice 1.9s steps(1, end) calc(var(--i) * -0.53s) infinite;
+}
+@keyframes nazoGlitchBase {
+  0%, 100% { transform: none; opacity: var(--a); }
+  8% { transform: translateX(-0.05em) skewX(-8deg); opacity: calc(var(--a) * 2.6); }
+  11% { transform: translateX(0.07em); opacity: calc(var(--a) * 0.3); }
+  14% { transform: none; opacity: var(--a); }
+  52% { transform: translate(0.03em, -0.04em); opacity: calc(var(--a) * 3.4); }
+  54% { transform: none; opacity: 0; }
+  58% { transform: none; opacity: var(--a); }
+  81% { transform: skewX(12deg); opacity: calc(var(--a) * 2); }
+  84% { transform: none; opacity: var(--a); }
+}
+@keyframes nazoGlitchSlice {
+  0%, 100% { opacity: 0; clip-path: inset(100% 0 0 0); }
+  6% { opacity: 0.75; clip-path: inset(18% -20% 64% -20%); transform: translateX(-0.14em); }
+  9% { opacity: 0.55; clip-path: inset(62% -20% 22% -20%); transform: translateX(0.12em); }
+  12% { opacity: 0; }
+  44% { opacity: 0.6; clip-path: inset(40% -20% 48% -20%); transform: translateX(0.2em); }
+  47% { opacity: 0.8; clip-path: inset(74% -20% 8% -20%); transform: translateX(-0.1em); }
+  50% { opacity: 0; }
+  73% { opacity: 0.7; clip-path: inset(6% -20% 80% -20%); transform: translateX(0.1em); }
+  76% { opacity: 0; }
+}
+
+/* メインメニュー: ロゴと、組になったボタンの片方に触れると両方が乱れる。
+   ボタン本体の animation は登場アニメが使っているので、枠は重ねた ::after で光らせる */
+.nazo-echo {
+  position: relative;
+}
+.nazo-echo::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  pointer-events: none;
+}
+#main-menu-container:has(.nazo-logo:hover) .nazo-echo::after,
+.nazo-echo:hover::after,
+.nazo-echo.is-focused::after {
+  animation: nazoEchoBox 1.1s steps(1, end) infinite;
+}
+#main-menu-container:has(.nazo-logo:hover) .nazo-echo .mode-btn-label,
+.nazo-echo:hover .mode-btn-label,
+.nazo-echo.is-focused .mode-btn-label {
+  animation: nazoEchoLabel 1.1s steps(1, end) infinite;
+}
+#main-menu-container:has(.nazo-echo:is(:hover, .is-focused)) .nazo-logo > .is-faint::before,
+#main-menu-container:has(.nazo-echo:is(:hover, .is-focused)) .nazo-logo > .is-faint::after {
+  animation-duration: 0.8s;
+}
+@keyframes nazoEchoBox {
+  0%, 100% { border-color: transparent; }
+  12% { border-color: #7df3ff; clip-path: inset(0 0 45% 0); transform: translateX(4px); }
+  16% { border-color: #ff4f8b; clip-path: inset(60% 0 0 0); transform: translateX(-5px); }
+  20% { border-color: transparent; }
+  62% { border-color: #ff4f8b; clip-path: inset(30% 0 35% 0); transform: translateX(3px); }
+  66% { border-color: transparent; }
+}
+@keyframes nazoEchoLabel {
+  0%, 100% { text-shadow: none; transform: none; }
+  12% { text-shadow: -3px 0 #7df3ff, 3px 0 #ff4f8b; transform: translateX(2px); }
+  16% { text-shadow: 2px 0 #7df3ff; transform: translateX(-3px); }
+  20% { text-shadow: none; transform: none; }
+  62% { text-shadow: 4px 0 #ff4f8b, -2px 0 #7df3ff; transform: translateX(-1px); }
+  66% { text-shadow: none; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nazo-logo > .is-faint::before,
+  .nazo-logo > .is-faint::after,
+  .nazo-echo::after,
+  .nazo-echo .mode-btn-label {
+    animation: none !important;
+  }
 }
 
 @media (max-width: 720px) {
+  /* 縦に並べるので、枠の中でなくページごと送る */
+  #nazo-page.active,
+  #nazo-container {
+    height: auto;
+  }
+  #nazo-container {
+    padding: 24px 16px;
+  }
   #nazo-columns {
     flex-direction: column;
   }
   #nazo-list {
     flex-basis: auto;
-    width: 100%;
+  }
+  #nazo-main {
+    flex: none;
   }
   #nazo-detail {
-    width: 100%;
+    overflow: visible;
+    padding: 0;
+  }
+  #nazo-buttons {
+    flex-wrap: wrap;
+  }
+  #nazo-note {
+    flex-basis: 100%;
+    order: -1;
   }
   .nazo-text.is-big {
     font-size: 40px;

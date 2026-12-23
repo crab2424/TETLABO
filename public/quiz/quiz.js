@@ -21,9 +21,11 @@ let _isQuizLevelsLoaded = false;
 //   tab                     並べるタブ（'nazo' は 3 つ目のタブ。出す問題があるときだけ見える）
 //   num / label             ボタンの字と見出し（番号の代わり）
 //   noGravity: true         自然に落とさない・自動で固定しない（PRACTICE と同じ値を使う）
-//   startText               始めたときに盤面の下に出す一言
+//   startText               始めたときに盤面の上に出す一言
+//   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
 //   solved                  解いた印を付ける
 //   onEnd(result)           終わったときに呼ぶ。result = { rule, count, next, rows, over }
+//                           返り値 { message, kind, extra }（extra は一言の下に出す要素）
 let QUIZ_HIDDEN = [];
 
 function setHiddenQuizLevels(levels) {
@@ -1169,6 +1171,8 @@ async function renderQuizCheck() {
     const addButton = (level, num, isCleared) => {
         const btn = document.createElement('button');
         btn.className = 'quiz-level-btn';
+        // 番号の列に混ぜると後ろの問題が 1 つずつずれるので、列の外に置く（css/pages/quiz.css）
+        if (level.hidden && level.tab !== 'nazo') btn.classList.add('quiz-level-apart');
         btn.dataset.levelId = level.id;
         if (isCleared) btn.classList.add('quiz-level-cleared'); // 解いたことのある問題（成績 STATS）
         const diffStars = _renderDiffStars(level.diff);
@@ -1353,11 +1357,20 @@ async function startQuizLevel(levelData) {
     }
 }
 
-// ─── 番号の付かない問題の帯（盤面を残したまま、下に一言とボタンを出す） ─────────
+// ─── 番号の付かない問題の帯（盤面を残したまま、盤面の上のほうに一言とボタンを重ねる） ─────────
+// 左の空きは技の名前（TETRIS など）を出す場所なので使わない。残った盤面は下に積もるので、上に重ねれば読める
 // 開閉はフォーカス操作（app/focus_nav.js の setupOverlayWatcher）が class="active" を見て追う
 function _showQuizStartText(level) {
     const el = document.getElementById('quiz-hold-start');
-    if (el) el.textContent = (level && level.startText) || '';
+    if (!el) return;
+    el.textContent = (level && level.startText) || '';
+    if (typeof level?.onStart !== 'function') return;
+    const manager = window._quizManager;
+    Promise.resolve(level.onStart()).then(text => {
+        if (text && window._quizManager === manager && !manager.isFailed) {
+            el.textContent = [level.startText, text].filter(Boolean).join('\n');
+        }
+    }).catch(e => console.error(e));
 }
 
 function _setQuizHoldMessage(text, kind) {
@@ -1375,7 +1388,10 @@ function _hideQuizHoldBar() {
 function _showQuizHoldBar(level, result) {
     const bar = document.getElementById('quiz-hold-bar');
     if (!bar) return;
+    _showQuizStartText(null);
     _setQuizHoldMessage(result.over ? '置ききれなかった' : '', '');
+    const extra = document.getElementById('quiz-hold-extra');
+    extra.textContent = '';
     document.getElementById('quiz-hold-retry').onclick = () => startQuizLevel(level);
     const back = document.getElementById('quiz-hold-back');
     back.querySelector('span:last-child').textContent = level.backLabel || 'LEVEL SELECT';
@@ -1390,6 +1406,7 @@ function _showQuizHoldBar(level, result) {
     Promise.resolve(level.onEnd(result)).then(res => {
         if (!res || window._quizManager !== manager || !manager.isFailed) return;
         if (res.message) _setQuizHoldMessage(res.message, res.kind);
+        if (res.extra) extra.append(res.extra);
         if (res.kind === 'ok') {
             window.SeManager?.play('clear');
             window.FocusNav?.restoreFocus('quiz-hold-back');

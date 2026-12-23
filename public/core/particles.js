@@ -200,10 +200,8 @@ function initMenuAnimations(pageId = 'main-menu') {
         ];
     } else if (pageId === 'nazo') {
         targets = [
-            { sel: '#nazo-title',               cls: 'menu-enter',  delay: 0   },
-            { sel: '#nazo-list',                cls: 'menu-enter',  delay: 1   },
-            { sel: '#nazo-detail',              cls: 'menu-enter',  delay: 2   },
-            { sel: '#nazo-buttons',             cls: 'menu-enter',  delay: 3   },
+            // 項目ごとにずらさず、全体をふわっと出すだけ
+            { sel: '#nazo-container',           cls: 'page-fade',   delay: 0   },
         ];
     } else if (pageId === 'replays') {
         // RANKING と同じ形。行は ReplaysPage.render() が非同期で描き、順次登場もそちらが付ける

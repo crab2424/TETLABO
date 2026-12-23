@@ -26,7 +26,7 @@ export interface NazoItem {
   title: string;
   blocks: Block[];
   steps: NazoStep[];
-  /** 端末に送ってほしい通知の種類（start / goal / end） */
+  /** 端末に送ってほしい通知の種類（start / goal / end。enter＝その問題の盤面を始めた） */
   listen?: string[];
   /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN */
   level?: { rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
@@ -51,6 +51,8 @@ export interface NazoMeta {
   entry: string;
   /** 解く前・解いた後のメニューの項目 */
   menu: { before: NazoMenu; after: NazoMenu };
+  /** 最初の 1 問を解くまでのロゴの見た目（文字と濃さの組）と、一緒に反応させるメニューのボタン */
+  logo?: { runs: [string, number][]; echo?: string };
   /** 解いた問題のページに押す印 */
   stamp?: Block[];
   /** 今読める問題を全部解いたときに出す */
@@ -126,7 +128,7 @@ export function matchAnswer(pattern: string, actual: string, view: readonly stri
 export type Verdict = { r: "ok" | "near" | "ng" | "none"; say?: string };
 
 // 普段の遊びと区別できない行動。外れても何も言わない
-const SILENT_KINDS = ["start", "goal", "end"];
+const SILENT_KINDS = ["start", "goal", "end", "enter"];
 
 export function judgeStep(step: NazoStep, actual: string): Verdict {
   if (step.answers.some((m) => matchAnswer(m, actual, step.view))) return { r: "ok" };
@@ -202,6 +204,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         page: solved ? it.page : undefined,
       };
     }),
+    logo: unlocked ? undefined : meta.logo,
     stamp: unlocked ? meta.stamp : undefined,
     tail: visible.every((it) => p.solved.has(it.k)) ? meta.tail : undefined,
   };

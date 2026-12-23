@@ -232,6 +232,9 @@ function resetPageScroll() {
   });
 }
 
+// NAZO の画面の曲。専用の曲を足すときは core/base.js の registerBgm に登録し、その名前に替える
+const NAZO_BGM = 'menu_bgm';
+
 function switchPage(pageId) {
   // キーコンフィグの入力待ち状態を残したまま設定画面から離れると、
   // focus_nav.js のキーボードナビが「待機中バッジあり」判定のまま全ページで停止してしまう。
@@ -289,7 +292,7 @@ function switchPage(pageId) {
   }
   if (menuPages.includes(pageId)) {
     // REPLAYS へはリプレイの曲を消し切ってからメニュー曲（REPLAY の出入りは重ねない。core/replay.js と同じ）
-    if (window.BgmManager) window.BgmManager[pageId === 'replays' ? 'fadeTo' : 'crossfadeTo']('menu_bgm');
+    if (window.BgmManager) window.BgmManager[pageId === 'replays' ? 'fadeTo' : 'crossfadeTo'](pageId === 'nazo' ? NAZO_BGM : 'menu_bgm');
   }
 
   // リザルト画面ではプレイ中のBGMをそのまま引き継ぐ（消さない）。

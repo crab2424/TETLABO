@@ -1197,7 +1197,7 @@
       ...withAnchor($$('#quiz-check-page .menu-btn'), document.querySelector('#quiz-check-page > div:last-child') || document.getElementById('quiz-check-page')),
     ],
     initialIndex: (els) => {
-      const i = els.findIndex(b => b.classList.contains('quiz-level-btn'));
+      const i = els.findIndex(b => b.classList.contains('quiz-level-btn') && !b.classList.contains('quiz-level-apart'));
       return i >= 0 ? i : 0;
     },
   });
@@ -1302,12 +1302,48 @@
   // NAZO（public/nazo/nazo_page.js）: 左の一覧・右の入力欄やヒント・下のボタン。描き直しても data-nav-key で同じ項目へ戻る
   register('nazo', {
     getItems: () => $$('#nazo-container button, #nazo-answer-input').map(el => (el.tagName === 'INPUT'
-      ? { el, key: 'input', scrollAnchor: el.parentElement, onActivate: () => el.focus() }
+      ? { el, key: 'input', scrollAnchor: el, onActivate: () => el.focus() }
       : { el, key: el.dataset.navKey || el.id, scrollAnchor: el })),
     initialIndex: (els) => {
       const find = (test) => els.findIndex(el => el && test(el));
       const main = find(el => el.id === 'nazo-answer-input' || el.dataset.navKey === 'next');
       return Math.max(0, main >= 0 ? main : find(el => el.classList.contains('is-selected')));
+    },
+    // タブと枠の中の行き来。距離だけで選ぶと、高さの低い画面で左の一覧へ飛ぶ
+    onMove2D: (dir, cur, items) => {
+      const el = items[cur]?.el;
+      const pane = document.getElementById('nazo-detail');
+      if (!el || !pane) return -1;
+      const box = pane.getBoundingClientRect();
+      const inPane = i => pane.contains(items[i].el);
+      const shown = items.map((_, i) => i).filter(i => {
+        const r = items[i].el.getBoundingClientRect();
+        return inPane(i) && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      });
+      if (dir === 'down' && el.closest('#nazo-tabs')) return shown.length ? shown[0] : -1;
+      if (dir === 'up' && inPane(cur)) {
+        const top = el.getBoundingClientRect().top;
+        if (!shown.some(i => items[i].el.getBoundingClientRect().bottom <= top + 1)) {
+          return items.findIndex(it => it.el.matches('#nazo-tabs .active'));
+        }
+      }
+      return -1;
+    },
+    // 右側の上下キー: 次の項目が見えていればそこへ移り、まだ下（上）に隠れているうちは中身を送る
+    scrollPane: (it, dir) => {
+      const pane = document.getElementById('nazo-detail');
+      if (!pane || !it || !it.el.closest('#nazo-main') || pane.scrollHeight <= pane.clientHeight + 1) return null;
+      const inside = pane.contains(it.el);
+      if (!inside && dir === 'up') return null;
+      if (dir === 'up' ? pane.scrollTop <= 0 : pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1) return null;
+      const box = pane.getBoundingClientRect();
+      const cur = it.el.getBoundingClientRect();
+      const visible = $$('button, input', pane).some(el => {
+        const r = el.getBoundingClientRect();
+        return el !== it.el && r.top >= box.top - 1 && r.bottom <= box.bottom + 1
+          && (dir === 'up' ? r.bottom <= cur.top + 1 : r.top >= cur.bottom - 1);
+      });
+      return visible ? null : pane;
     },
     escapeAction: () => document.getElementById('nazo-back'),
   });

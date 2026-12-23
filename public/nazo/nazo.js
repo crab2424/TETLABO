@@ -22,6 +22,7 @@ window.Nazo = (() => {
     let serverMenu = null; // 起動時にサーバーから届いたメニューの項目（まだ始めていない人に出すもの）
     let menu = null;      // 今出しているメニューの項目（null = 出さない）
     let closed = false;   // サーバーが「公開していない」と答えた
+    const startedOk = {};  // 盤面を始めて正解になった問題の一言（k → 文）。終わったときに出す
     let chain = Promise.resolve(); // 答えは 1 つずつ送る（返事の順が入れ替わると、古い中身で上書きしてしまう）
 
     // ─── 保存 ────────────────────────────────────
@@ -93,6 +94,7 @@ window.Nazo = (() => {
         const state = !closed && o.opened ? o.state : null;
         menu = closed ? null : state ? state.menu : serverMenu;
         _renderMenu();
+        _applyLogo(state && state.logo);
         if (typeof setHiddenQuizLevels === 'function') setHiddenQuizLevels(state ? _levels(state) : []);
         window.NazoPage?.render();
     }
@@ -183,8 +185,9 @@ window.Nazo = (() => {
             id: it.k,
             hidden: true,
             solved: it.solved,
-            backLabel: state.menu.label,
+            get backLabel() { return menu ? menu.label : ''; }, // 解いた瞬間に名前が変わることがある
             onBack: () => _backToPage(it.k),
+            onStart: it.listen.includes('enter') ? () => _onLevelStart(it) : undefined,
             onEnd: result => _onLevelEnd(it, result),
         }));
     }
@@ -196,16 +199,82 @@ window.Nazo = (() => {
         switchPage('nazo');
     }
 
+    // 始めるだけで正解になる問題。返した一言は盤面の上に出る
+    async function _onLevelStart(it) {
+        const a = `enter:${it.level.rule}`;
+        const res = await submit(it.k, a);
+        if (res.r === 'ok') {
+            startedOk[it.k] = res.say || '正解';
+            _owner().unread = true; // 置かずにやめても、メニューに印を残す
+            _save();
+            _renderMenu();
+            window.SeManager?.play('clear');
+            return startedOk[it.k];
+        }
+        if (res.r === 'error' || res.r === 'busy') _afterAction(_owner(), it.k, a, res);
+        return '';
+    }
+
+    const _paperOf = k => window.NazoPage?.paper(k);
+
     async function _onLevelEnd(it, result) {
+        await chain; // 始めたときの返事がまだなら待つ
+        const said = startedOk[it.k];
+        if (said) {
+            delete startedOk[it.k];
+            return { message: said, kind: 'ok', extra: _paperOf(it.k) };
+        }
         if (result.over) return null;
         if (_owner().state?.items.find(x => x.k === it.k)?.solved) return { message: 'この問題は、もう解けている' };
         const a = `board:${result.rule}:${result.count}:${result.next}:${result.rows.join('/') || '-'}`;
         const res = await submit(it.k, a);
-        if (res.r === 'ok') return { message: res.say || '正解', kind: 'ok' };
+        if (res.r === 'ok') return { message: res.say || '正解', kind: 'ok', extra: _paperOf(it.k) };
         if (res.r === 'near' || res.r === 'ng') return { message: res.say || '違うようだ', kind: res.r };
         if (res.r === 'none') return null;
         _afterAction(_owner(), it.k, a, res);
         return { message: res.r === 'busy' ? '送りすぎです。少し待ってからメニューに戻ると、送り直します' : '通信できませんでした。メニューに戻ると、送り直します', kind: 'ng' };
+    }
+
+    // ─── ロゴ ────────────────────────────────────
+    // サーバーから届いた「文字と濃さの組」でロゴを描く。濃さが 1 未満の文字は乱れて見える（css/pages/nazo.css）。
+    // 色は 1 文字ずつ付ける（親の文字抜きのグラデーションのままだと、薄い文字の下にも色が出る）
+    function renderRuns(el, runs) {
+        const list = runs.flatMap(([text, alpha]) => [...text].map(ch => [ch, alpha]));
+        el.textContent = '';
+        el.classList.add('nazo-logo');
+        el.setAttribute('aria-label', list.map(([ch, a]) => (a < 1 ? ' ' : ch)).join('').replace(/ +/g, ' ').trim());
+        list.forEach(([ch, alpha], i) => {
+            const s = document.createElement('span');
+            s.textContent = ch;
+            s.setAttribute('aria-hidden', 'true');
+            s.style.setProperty('--p', `${Math.round(100 * (i + 0.5) / list.length)}%`);
+            if (alpha < 1) {
+                s.className = 'is-faint';
+                s.dataset.ch = ch;
+                s.style.setProperty('--a', alpha);
+                s.style.setProperty('--i', i);
+            }
+            el.append(s);
+        });
+    }
+
+    let logo = null;      // 今出しているロゴ（null = いつものロゴ）
+    const LOGOS = '.title-main-title, .menu-title, .credits-title, #header-area h1';
+
+    function _applyLogo(next) {
+        logo = next || null;
+        const key = logo ? JSON.stringify(logo.runs) : '';
+        document.querySelectorAll(LOGOS).forEach(el => {
+            if ((el.dataset.nazoLogo || '') === key) return; // 同じ見た目なら触らない（乱れの動きを切らない）
+            if (!el.dataset.logoText) el.dataset.logoText = el.textContent;
+            el.dataset.nazoLogo = key;
+            if (logo) { renderRuns(el, logo.runs); return; }
+            el.textContent = el.dataset.logoText;
+            el.classList.remove('nazo-logo');
+            el.removeAttribute('aria-label');
+        });
+        document.querySelectorAll('.mode-btn.nazo-echo').forEach(b => b.classList.remove('nazo-echo'));
+        if (logo && /^[a-z-]+$/.test(logo.echo || '')) document.querySelector(`.mode-btn-${logo.echo}`)?.classList.add('nazo-echo');
     }
 
     // ─── メニューのボタン ──────────────────────────
@@ -237,6 +306,7 @@ window.Nazo = (() => {
     /** ページを移ったとき（app/navigation.js） */
     function onSwitchPage(pageId) {
         const o = _owner();
+        _applyLogo(logo); // CREDITS は開くときに初めて読み込まれる
         if (pageId === 'nazo') {
             o.unread = false;
             _save();
@@ -253,13 +323,21 @@ window.Nazo = (() => {
         return refresh();
     }
 
+    function boot() {
+        const o = _owner();
+        if (o.opened && o.state) _applyLogo(o.state.logo);
+    }
+
     return {
-        onMenu, onSwitchPage, refresh, submit, hint, reset,
+        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
         hintsOf: k => (_owner().hints[k] || []).filter(Boolean),
     };
 })();
+
+// 前に開いた人には、通信を待たずに起動時から出す（公開を閉じていれば、/api/me の返事で元に戻る）
+window.Nazo.boot();
 
 // ログアウトなど、/api/me を読み直さずに持ち主が替わったとき
 window.Account?.onChange(() => window.Nazo.onMenu(undefined));
