@@ -63,12 +63,18 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 0 0 208px;
+  flex: 0 0 224px;
   min-height: 0;
   overflow-y: auto;
-  /* フォーカスの枠が切れないように */
-  margin: -4px;
-  padding: 4px;
+  /* フォーカスの枠（浮き上がる分も）が切れず、スクロールバーが項目に重ならないように */
+  margin: -8px -16px -8px -8px;
+  padding: 8px 16px 8px 8px;
+}
+/* 既定のスクロールバーは、ブラウザと OS の明るい灰色で出る */
+#nazo-list,
+#nazo-detail {
+  color-scheme: dark;
+  scrollbar-color: rgba(196, 113, 245, 0.45) transparent;
 }
 #nazo-main {
   display: flex;

@@ -27,7 +27,7 @@ window.NazoPage = (() => {
     let failed = false;
     let sending = false;
     let waitUntil = 0;    // 外れた後、次に送れる時刻
-    let draft = '';       // 入力欄の書きかけ（描き直しで消さない）
+    let drafts = {};      // k → 入力欄の書きかけ（描き直しても、ほかの問題を見て戻っても消さない）
     const arranged = {};  // k → { v: 札の今の並び, held: 選んでいる番号 | null }
 
     const $ = id => document.getElementById(id);
@@ -156,9 +156,9 @@ window.NazoPage = (() => {
     function answerForm(b, item) {
         const form = el('form', 'nazo-answer');
         const input = el('input', 'nazo-input');
-        Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 40, id: 'nazo-answer-input', value: draft });
+        Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 40, id: 'nazo-answer-input', value: drafts[item.k] || '' });
         input.setAttribute('aria-label', '答え');
-        input.addEventListener('input', () => { draft = input.value; });
+        input.addEventListener('input', () => { drafts[item.k] = input.value; });
         // ゲームやメニューのキー操作へ文字を渡さない（Escape は app/focus_nav.js が先に受ける）
         input.addEventListener('keydown', e => e.stopPropagation());
 
@@ -184,14 +184,14 @@ window.NazoPage = (() => {
             busy: '送りすぎです。少し待ってから試してください', error: '通信できませんでした。もう一度試してください',
         }[res.r];
         message = { k, text: res.say || say, kind: res.r === 'ok' ? 'ok' : res.r === 'near' ? 'near' : 'ng' };
+        tab = null;
         if (res.waitMs) waitUntil = Date.now() + res.waitMs;
         if (res.r === 'ok') {
-            draft = '';
-            tab = null;
+            drafts[k] = '';
             window.SeManager?.play('clear');
         }
         render();
-        if (res.r === 'ok') window.FocusNav?.restoreFocus(document.querySelector('[data-nav-key="next"]') ? 'next' : 'tab:record');
+        if (res.r === 'ok') window.FocusNav?.restoreFocus(document.querySelector('[data-nav-key="next"]') ? 'next' : 'item:' + k);
         else if (typing) { $('nazo-answer-input')?.focus(); $('nazo-answer-input')?.select(); }
     }
 
@@ -228,7 +228,7 @@ window.NazoPage = (() => {
             const b = el('button', 'opt-btn', id === 'record' && !item.solved ? `🔒 ${label}` : label);
             b.classList.toggle('active', tabOf(item) === id);
             b.dataset.navKey = 'tab:' + id;
-            b.onclick = () => showTab(id, 'tab:' + id);
+            b.onclick = () => showTab(id, 'item:' + item.k);
             box.append(b);
         }
     }
@@ -250,7 +250,7 @@ window.NazoPage = (() => {
         const next = state.items.find(it => !it.solved);
         if (!next) return [];
         const row = el('div', 'nazo-actions');
-        row.append(button('btn-primary', '▶', 'NEXT', () => select(next.k, 'item:' + next.k), 'next'));
+        row.append(button('btn-primary', '▶', 'NEXT', () => { tab = null; select(next.k, 'item:' + next.k); }, 'next'));
         return [row];
     }
 
@@ -306,6 +306,7 @@ window.NazoPage = (() => {
         const list = $('nazo-list');
         const body = $('nazo-detail');
         const top = body.scrollTop;
+        const listTop = list.scrollTop;
         list.textContent = '';
         body.textContent = '';
         $('nazo-title').textContent = state ? state.menu.label : '';
@@ -325,6 +326,7 @@ window.NazoPage = (() => {
             const item = state.items.find(it => it.k === selected) || state.items.find(it => !it.solved) || state.items[state.items.length - 1];
             selected = item.k;
             if (state.unlocked) renderList(list, state);
+            list.scrollTop = listTop;
             body.append(detail(state, item));
             renderTabs($('nazo-tabs'), state, item);
             const now = item.k + ':' + tabOf(item);
@@ -354,10 +356,9 @@ window.NazoPage = (() => {
         for (const b of state.tail || []) list.append(block(b, null));
     }
 
+    // タブはそのまま（同じタブのまま、問題だけを見比べられる）
     function select(k, focusKey) {
-        if (k !== selected) draft = '';
         message = null;
-        tab = null;
         selected = k;
         render(focusKey);
     }
@@ -370,6 +371,7 @@ window.NazoPage = (() => {
         message = null;
         tab = null;
         shown = '';
+        const empty = !window.Nazo.state;
         render();
         try {
             await window.Nazo.refresh();
@@ -379,6 +381,10 @@ window.NazoPage = (() => {
         }
         loading = false;
         render();
+        // 中身が届くまでは BACK しか無いので、フォーカスを開いた問題へ移す
+        if (empty && window.Nazo.state && $('nazo-page').classList.contains('active')) {
+            window.FocusNav?.restoreFocus(window.Nazo.state.unlocked ? 'item:' + selected : 'input');
+        }
     }
 
     async function confirmReset() {
@@ -394,7 +400,7 @@ window.NazoPage = (() => {
         if (!ok) return;
         selected = null;
         tab = null;
-        draft = '';
+        drafts = {};
         message = null;
         failed = false;
         try { await window.Nazo.reset(); } catch (e) { console.warn(e); failed = true; render(); }

@@ -1300,87 +1300,109 @@
     },
   });
 
-  // NAZO（public/nazo/nazo_page.js）: 左の一覧・右の入力欄やヒント・下のボタン。描き直しても data-nav-key で同じ項目へ戻る
+  // NAZO（public/nazo/nazo_page.js）: 左の一覧・右の入力欄やヒント・下のボタン。描き直しても data-nav-key で同じ項目へ戻る。
+  // 一覧にいる間は、上下で問題、左右で RECORD / PUZZLE が別々に変わる（どちらもフォーカスは一覧に残る）。
+  // 決定で右側の中へ入り、← か、一番上からの ↑ で一覧へ戻る。タブのボタンはマウス専用
+  const nazoPane = () => document.getElementById('nazo-detail');
+  const nazoShownIn = (pane) => {
+    const box = pane.getBoundingClientRect();
+    return $$('button, input', pane).filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    });
+  };
+  function nazoSelect(el){
+    if (el.classList.contains('is-selected')) return;
+    window.NazoPage.select(el.dataset.navKey.slice(5), el.dataset.navKey); // 'item:<k>'
+    playCursorSe(); // 描き直しでフォーカスが先に移るので、applyFocus では鳴らない
+  }
+  function nazoEnter(el){
+    nazoSelect(el);
+    const pane = nazoPane();
+    const to = nazoShownIn(pane)[0] || pane; // 押す物が見えていなければ、枠ごと選んで中身を送る
+    const i = currentItems().findIndex(it => it.el === to);
+    if (i >= 0) applyFocus(i, { sound: true });
+  }
   register('nazo', {
-    getItems: () => $$('#nazo-container button, #nazo-answer-input').map(el => (el.tagName === 'INPUT'
-      ? { el, key: 'input', scrollAnchor: el, onActivate: () => el.focus() }
-      : { el, key: el.dataset.navKey || el.id, scrollAnchor: el })),
-    initialIndex: (els) => {
-      const find = (test) => els.findIndex(el => el && test(el));
-      const main = find(el => el.id === 'nazo-answer-input' || el.dataset.navKey === 'next');
-      return Math.max(0, main >= 0 ? main : find(el => el.classList.contains('is-selected')));
+    getItems: () => {
+      const items = $$('#nazo-container button, #nazo-answer-input').filter(el => !el.closest('#nazo-tabs')).map(el => {
+        if (el.tagName === 'INPUT') return { el, key: 'input', scrollAnchor: el, onActivate: () => el.focus() };
+        const it = { el, key: el.dataset.navKey || el.id, scrollAnchor: el };
+        if (el.closest('#nazo-list')) it.onActivate = () => nazoEnter(el);
+        return it;
+      });
+      const pane = nazoPane();
+      if (pane && pane.scrollHeight > pane.clientHeight + 1) items.push({ el: pane, key: 'pane', scrollAnchor: pane });
+      return items;
     },
-    // 左の一覧（上下）→ 右のタブ（左右。乗っただけで切り替わる）→ 枠の中、の順に行き来する。
-    // 距離だけで選ぶと、一覧の下から右の NEXT へ、タブから左の一覧へ飛ぶ
+    initialIndex: (els) => {
+      const picked = els.findIndex(el => el && el.classList.contains('is-selected'));
+      return Math.max(0, picked >= 0 ? picked : els.findIndex(el => el && el.id === 'nazo-answer-input'));
+    },
     onMove2D: (dir, cur, items) => {
       const el = items[cur]?.el;
-      const pane = document.getElementById('nazo-detail');
+      const pane = nazoPane();
       if (!el || !pane) return cur;
       const all = items.map((_, i) => i);
       const inList = all.filter(i => items[i].el.closest('#nazo-list'));
-      const tabs = all.filter(i => items[i].el.closest('#nazo-tabs'));
-      const inPane = all.filter(i => pane.contains(items[i].el));
+      const inPane = all.filter(i => items[i].el !== pane && pane.contains(items[i].el));
       const at = sel => all.find(i => items[i].el.matches(sel));
       const back = at('#nazo-back');
       const reset = at('#nazo-reset') ?? back;
-      const tabNow = tabs.find(i => items[i].el.classList.contains('active'));
       const picked = inList.find(i => items[i].el.classList.contains('is-selected'));
       const rect = i => items[i].el.getBoundingClientRect();
-      const box = pane.getBoundingClientRect();
-      const shown = inPane.filter(i => rect(i).top >= box.top - 1 && rect(i).bottom <= box.bottom + 1);
+      const visible = nazoShownIn(pane);
+      const shown = inPane.filter(i => visible.includes(items[i].el));
+      const vertical = dir === 'up' || dir === 'down';
+      // 一覧の項目へ移る = その問題を開く（一覧は先頭にあるので、描き直しても番号は変わらない）
+      const open = (i) => { nazoSelect(items[i].el); return i; };
 
       if (inList.includes(cur)) {
-        const n = inList.indexOf(cur);
-        if (dir === 'up') return inList[n - 1] ?? back;
-        if (dir === 'down') return inList[n + 1] ?? back;
-        if (dir === 'left') return cur;
-        // 選んでいない問題からでも、その問題を開いてからタブへ移る
-        if (cur !== picked) {
-          el.click();
-          return currentItems().findIndex(it => it.el.matches('#nazo-tabs .active'));
+        if (vertical) {
+          const to = inList[inList.indexOf(cur) + (dir === 'up' ? -1 : 1)];
+          return to === undefined ? back : open(to);
         }
-        return tabNow ?? cur;
+        open(cur);
+        const to = document.querySelector(`#nazo-tabs [data-nav-key="tab:${dir === 'left' ? 'record' : 'puzzle'}"]`);
+        if (to && !to.classList.contains('active')) {
+          window.NazoPage.showTab(to.dataset.navKey.slice(4), items[cur].key);
+          playCursorSe();
+        }
+        return cur;
       }
-      if (tabs.includes(cur)) {
-        if (dir === 'up') return reset;
-        if (dir === 'down') return shown[0] ?? back;
-        const to = tabs[tabs.indexOf(cur) + (dir === 'right' ? 1 : -1)];
-        if (to === undefined) return dir === 'left' ? picked ?? cur : cur;
-        window.NazoPage.showTab(items[to].el.dataset.navKey.slice(4), items[cur].key);
-        return to;
+      if (el === pane) {
+        if (dir === 'down') return shown[0] ?? cur;
+        return dir === 'right' ? cur : picked ?? cur;
       }
       if (inPane.includes(cur)) {
         const r = rect(cur);
         // すぐ上（下）の段のうち、横の位置が一番近いもの
         const nearest = (list, edge) => list.sort((a, b) => edge(a) - edge(b)
           || Math.abs(rect(a).left + rect(a).right - r.left - r.right) - Math.abs(rect(b).left + rect(b).right - r.left - r.right))[0];
-        if (dir === 'up') return nearest(inPane.filter(i => rect(i).bottom <= r.top + 1), i => -Math.round(rect(i).bottom)) ?? tabNow ?? back;
-        if (dir === 'down') return nearest(inPane.filter(i => rect(i).top >= r.bottom - 1), i => Math.round(rect(i).top)) ?? back;
+        if (dir === 'up') return nearest(inPane.filter(i => rect(i).bottom <= r.top + 1), i => -Math.round(rect(i).bottom)) ?? picked ?? back;
+        // 一番下では止まる（BACK へは一覧から）。一覧がまだ無いときだけ BACK へ
+        if (dir === 'down') return nearest(inPane.filter(i => rect(i).top >= r.bottom - 1), i => Math.round(rect(i).top)) ?? (inList.length ? cur : back);
         const side = inPane.filter(i => i !== cur && rect(i).top < r.bottom && rect(i).bottom > r.top
           && (dir === 'right' ? rect(i).left >= r.right - 1 : rect(i).right <= r.left + 1));
         return (dir === 'right' ? side[0] : side[side.length - 1]) ?? (dir === 'left' ? picked ?? cur : cur);
       }
-      if (dir === 'left' || dir === 'right') return cur === back ? reset : back;
-      // 下のボタン: BACK は左の一覧、RESET は右側とつながる
-      const list = cur === back && inList.length ? inList : null;
-      if (dir === 'up') return list ? list[list.length - 1] : shown[shown.length - 1] ?? tabNow ?? cur;
-      return list ? list[0] : tabNow ?? shown[0] ?? cur;
+      // 下のボタン
+      if (!vertical) return dir === 'left' ? back : reset;
+      if (inList.length) return open(dir === 'up' ? inList[inList.length - 1] : inList[0]);
+      return (dir === 'up' ? shown[shown.length - 1] : shown[0]) ?? cur;
     },
-    // 右側の上下キー: 次の項目が見えていればそこへ移り、まだ下（上）に隠れているうちは中身を送る
+    // 右側の中での上下キー: 次の項目が見えていればそこへ移り、まだ下（上）に隠れているうちは中身を送る
     scrollPane: (it, dir) => {
-      const pane = document.getElementById('nazo-detail');
-      if (!pane || !it || !it.el.closest('#nazo-main') || pane.scrollHeight <= pane.clientHeight + 1) return null;
-      const inside = pane.contains(it.el);
-      if (!inside && dir === 'up') return null;
+      const pane = nazoPane();
+      if (!pane || !it || !pane.contains(it.el) || pane.scrollHeight <= pane.clientHeight + 1) return null;
       if (dir === 'up' ? pane.scrollTop <= 0 : pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1) return null;
-      const box = pane.getBoundingClientRect();
+      if (it.el === pane) return dir === 'down' && nazoShownIn(pane).length ? null : pane;
       const cur = it.el.getBoundingClientRect();
-      const visible = $$('button, input', pane).some(el => {
+      const next = nazoShownIn(pane).some(el => {
         const r = el.getBoundingClientRect();
-        return el !== it.el && r.top >= box.top - 1 && r.bottom <= box.bottom + 1
-          && (dir === 'up' ? r.bottom <= cur.top + 1 : r.top >= cur.bottom - 1);
+        return el !== it.el && (dir === 'up' ? r.bottom <= cur.top + 1 : r.top >= cur.bottom - 1);
       });
-      return visible ? null : pane;
+      return next ? null : pane;
     },
     escapeAction: () => document.getElementById('nazo-back'),
   });
