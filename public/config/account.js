@@ -45,6 +45,9 @@
     }
 
     let me = null; // null | { id, name, avatarUrl, isAdmin }
+    let known = false; // ログインしているかどうかが確かか（/api/me に失敗したままなら false。me は null）
+    let retryTimer = null;
+    const RETRY_MS = [3000, 10000, 30000, 60000];
     const listeners = [];
     const recordListeners = []; // pushRecord成功時のイベント購読(結果画面のRANK表示等)
     let prevPageId = null; // アカウント画面を開く直前にアクティブだったFocusNavページ
@@ -93,16 +96,24 @@
         await _handleLoginResult();
     }
 
-    async function _refresh() {
-        let nazo; // メニューに足す項目（nazo/nazo.js）。通信できなかったときは undefined のまま
+    // 失敗したら、間をあけて裏で読み直す（ログイン中の人がゲスト扱いのままにならないように）。
+    // 途中で開くと遊びの邪魔になるので、起動時の確認ダイアログは出さない
+    async function _refresh(attempt = 0) {
+        let nazo; // メニューに足す項目（nazo/nazo.js）。null = 公開していない、undefined = 分からない
         try {
             const res = await fetch('/api/me', { credentials: 'same-origin' });
+            if (!res.ok) throw new Error('me ' + res.status);
             const data = await res.json();
+            if (attempt && known) return; // 待っている間にログアウトした
             me = (data && data.loggedIn && data.user)
                 ? Object.assign({}, data.user, { isAdmin: !!data.isAdmin })
                 : null;
-            nazo = data.nazo ?? null;
+            known = true;
+            nazo = data.nazo;
         } catch (e) {
+            if (known) return;
+            if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => _refresh(attempt + 1), RETRY_MS[attempt]);
+            if (attempt) return;
             me = null;
         }
         notify();
@@ -171,6 +182,8 @@
             await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
         } catch (e) { /* 通信できなくてもローカルの状態は消す */ }
         me = null;
+        known = true;
+        clearTimeout(retryTimer);
         notify();
     }
 
@@ -510,6 +523,7 @@
 
     window.Account = {
         get me() { return me; },
+        get known() { return known; },
         init,
         login,
         logout,

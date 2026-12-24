@@ -26,7 +26,9 @@ interface Data {
 // 全部で十数行なので、まとめて読んで少しのあいだ覚えておく（本番と開発で別）
 const cache = new Map<string, { at: number; data: Data | null }>();
 
-async function load(req: Request, env: Env): Promise<Data | null> {
+// null … 公開していない（表が無い・_meta が無い・open が false）
+// undefined … 一時的に読めない（D1 の失敗など）。閉じたとは答えず、覚えもしない
+async function load(req: Request, env: Env): Promise<Data | null | undefined> {
   const prod = isProdHost(new URL(req.url).hostname, env);
   const key = prod ? "prod" : "dev";
   const hit = cache.get(key);
@@ -46,16 +48,19 @@ async function load(req: Request, env: Env): Promise<Data | null> {
       };
     }
   } catch (e) {
-    // 表が無い・壊れているときは「閉じている」と同じにする（ほかの機能を巻き込まない）
-    console.error("nazo load failed", e);
+    if (!/no such table/i.test(String(e))) {
+      console.error("nazo load failed", e);
+      return hit?.data; // 前に読めた中身があれば、古くてもそれを使う
+    }
   }
   cache.set(key, { at: Date.now(), data });
   return data;
 }
 
-/** /api/me に添える、メニューの項目。閉じているあいだは null */
-export async function nazoMenu(req: Request, env: Env): Promise<NazoMenu | null> {
-  return (await load(req, env))?.meta.menu.before ?? null;
+/** /api/me に添える、メニューの項目。閉じているあいだは null、一時的に読めないときは undefined（返事から省かれる） */
+export async function nazoMenu(req: Request, env: Env): Promise<NazoMenu | null | undefined> {
+  const data = await load(req, env);
+  return data && data.meta.menu.before;
 }
 
 interface Body {
@@ -107,6 +112,7 @@ export async function handleNazo(req: Request, env: Env, action: string): Promis
   if (!body) return error("invalid_body", 400);
 
   const data = await load(req, env);
+  if (data === undefined) return error("unavailable", 503);
   if (!data) return json({ closed: true }, NO_STORE);
   const { meta, items } = data;
   const progress = progressOf(items, body.answers);

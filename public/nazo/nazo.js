@@ -5,7 +5,8 @@
 // 端末が持つのは「それまでに正解した文字列」で、サーバーは毎回それを確かめ直す。
 //
 // localStorage 'tetlabo_nazo':
-//   { v, device, owners: { guest|<アカウント id>: Owner } }
+//   { v, device, last, owners: { guest|<アカウント id>: Owner } }
+//   last  … 最後に確かめられた持ち主。ログインしているか分からない間は、この人の続きを出す
 //   Owner = { epoch   … 最初からやり直した回数
 //             opened  … 画面を一度でも開いたか。開くまでは何も送らず、ほかのモードにも何も出さない
 //             solved  … { k: [正解した文字列（段の順）] }   at … { k: 解いた時刻 }
@@ -21,7 +22,8 @@ window.Nazo = (() => {
     let data = _load();
     let serverMenu = null; // 起動時にサーバーから届いたメニューの項目（まだ始めていない人に出すもの）
     let menu = null;      // 今出しているメニューの項目（null = 出さない）
-    let closed = false;   // サーバーが「公開していない」と答えた
+    let closed = false;   // サーバーが「公開していない」と答えた（読めなかっただけのときは変えない）
+    let closedAt = 0;     // closed になった時刻
     const startedOk = {};  // 盤面を始めて正解になった問題の一言（k → 文）。終わったときに出す
     let chain = Promise.resolve(); // 答えは 1 つずつ送る（返事の順が入れ替わると、古い中身で上書きしてしまう）
 
@@ -39,7 +41,8 @@ window.Nazo = (() => {
     }
 
     function _ownerId() {
-        return (window.Account && window.Account.me && window.Account.me.id) || 'guest';
+        if (window.Account && !window.Account.known) return data.last || 'guest';
+        return window.Account?.me?.id || 'guest';
     }
 
     function _owner(id = _ownerId()) {
@@ -48,7 +51,9 @@ window.Nazo = (() => {
 
     // ログインしたら、ゲストで進めた分をアカウントへ移す（正解は足しても減らないので確認は出さない）
     function _adoptGuest() {
+        if (window.Account && !window.Account.known) return;
         const id = _ownerId();
+        if (data.last !== id) { data.last = id; _save(); }
         const guest = data.owners.guest;
         if (id === 'guest' || !guest || !guest.opened) return;
         const o = _owner(id);
@@ -83,10 +88,15 @@ window.Nazo = (() => {
 
     // 受け取った中身を覚えて、画面とほかのモードへ反映する。通信中に持ち主が替わっていたら owner だけ更新する
     function _apply(o, state) {
-        closed = !!state.closed;
+        _setClosed(!!state.closed);
         if (!closed) o.state = state;
         _save();
         _publish();
+    }
+
+    function _setClosed(v) {
+        closed = v;
+        if (v) closedAt = Date.now();
     }
 
     function _publish() {
@@ -153,6 +163,7 @@ window.Nazo = (() => {
         if (res.r === 'error' || res.r === 'busy') {
             if (!o.queue.some(q => q.k === k && q.a === a)) o.queue = o.queue.concat({ k, a }).slice(-QUEUE_MAX);
             _save();
+            _retryLater();
             return;
         }
         if (res.r === 'near' && res.say) window.showNoticeToast?.(menu ? menu.label : '', res.say);
@@ -164,13 +175,36 @@ window.Nazo = (() => {
         if (res.say) window.showNoticeToast?.(menu ? menu.label : '', res.say);
     }
 
+    // 送れなかった答えを、古い順に送り直す。返事が来るまでは queue から消さない
+    let flushing = false;
+    let retryTimer = null;
+    let retryMs = 0;
+
     async function _flushQueue() {
-        const o = _owner();
-        const queue = o.queue;
-        if (!queue.length) return;
-        o.queue = [];
-        _save();
-        for (const { k, a } of queue) _afterAction(o, k, a, await submit(k, a));
+        if (flushing) return;
+        flushing = true;
+        try {
+            const o = _owner();
+            while (o.queue.length && !closed && o === _owner()) {
+                const q = o.queue[0];
+                const res = await submit(q.k, q.a);
+                if (closed) return;
+                if (res.r === 'error' || res.r === 'busy') { _retryLater(); return; }
+                retryMs = 0;
+                o.queue = o.queue.filter(x => x !== q);
+                _save();
+                _afterAction(o, q.k, q.a, res);
+            }
+        } finally {
+            flushing = false;
+        }
+    }
+
+    // 画面を移らなくても送り直す（20 秒後から、間を倍にして 5 分まで）
+    function _retryLater() {
+        clearTimeout(retryTimer);
+        retryMs = Math.min(retryMs ? retryMs * 2 : 20000, 300000);
+        retryTimer = setTimeout(_flushQueue, retryMs);
     }
 
     window.GameEvents?.on('start', d => _action('start', `start:${d.mode}:${d.level ?? '-'}:${d.goal ?? '-'}`));
@@ -361,11 +395,11 @@ window.Nazo = (() => {
         if (wasHidden && typeof replayMenuEnter === 'function') replayMenuEnter(btn);
     }
 
-    /** /api/me の返事に添えられた項目（公開していなければ null、通信できなければ undefined） */
+    /** /api/me の返事に添えられた項目（公開していなければ null、分からなければ undefined = 今の表示を保つ） */
     function onMenu(item) {
         _adoptGuest();
         if (item !== undefined) {
-            closed = !item;
+            _setClosed(!item);
             serverMenu = item;
         }
         _publish();
@@ -385,6 +419,11 @@ window.Nazo = (() => {
             _renderMenu();
         }
         if ((pageId === 'nazo' || pageId === 'main-menu') && !closed && o.opened) _flushQueue();
+        // 閉じた後に公開し直されたら、読み直さなくても戻る（始めた人だけ、1 分に 1 回まで聞く）
+        if (pageId === 'main-menu' && closed && o.opened && Date.now() - closedAt > 60000) {
+            closedAt = Date.now();
+            refresh().then(_flushQueue).catch(e => console.warn(e));
+        }
     }
 
     /** 最初からやり直す */
