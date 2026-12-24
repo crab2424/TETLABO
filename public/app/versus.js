@@ -92,6 +92,7 @@ function setVersusPlayerRule(rule) {
   if (tetBtn) tetBtn.classList.toggle('active', rule === 'tet');
   if (puyoBtn) puyoBtn.classList.toggle('active', rule === 'puyo');
   window.Assist?.renderVersusOptions();   // DEPTH の上限が rule で変わる（puyo は 3）
+  window.Nazo?.decorate();
 }
 
 function setVersusCpuRule(rule) {

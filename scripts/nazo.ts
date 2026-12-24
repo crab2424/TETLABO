@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { type Answers, type NazoItem, type NazoMeta, judgeStep, progressOf } from "../worker/nazo_core.ts";
+import { type Answers, type NazoItem, type NazoMeta, type Timed, judgeStep, progressOf } from "../worker/nazo_core.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DATA = join(ROOT, "source_assets/memory/mode/nazo/data");
@@ -93,7 +93,20 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
   const items = sources.map((src) => {
     const { doc, tests: _tests, level: _level, ...rest } = src;
     delete (rest as { sort?: number }).sort;
-    return { ...rest, requires: src.requires.map((d) => toK(d, doc)), level: toLevel(src) } as NazoItem;
+    const timed = <T extends Timed>(list: T[]): T[] =>
+      list.map((x) => ({
+        ...x,
+        ...(x.need && { need: x.need.map((d) => toK(d, doc)) }),
+        ...(x.until && { until: x.until.map((d) => toK(d, doc)) }),
+      }));
+    return {
+      ...rest,
+      blocks: timed(src.blocks),
+      decor: src.decor && timed(src.decor),
+      page: src.page && { ...src.page, blocks: timed(src.page.blocks) },
+      requires: src.requires.map((d) => toK(d, doc)),
+      level: toLevel(src),
+    } as NazoItem;
   });
   const meta = readJson<NazoMeta>("_meta.json");
   return { meta: { ...meta, entry: toK(meta.entry, "_meta"), last: meta.last && toK(meta.last, "_meta") }, items, sources };

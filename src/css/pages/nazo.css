@@ -296,6 +296,30 @@
 .nazo-decor .nazo-tile.is-unknown {
   font-size: 24px;
 }
+/* 準備画面の列に直に置くときは、ほかの枠と同じ見た目 */
+.check-col > .nazo-decor {
+  margin-top: 0;
+  padding: 16px 24px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.nazo-tap .menu-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nazo-people {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 14px;
+}
+.nazo-people .nazo-tile {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
 .nazo-tap {
   display: flex;
   flex-direction: column;

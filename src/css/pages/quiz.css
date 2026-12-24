@@ -292,6 +292,7 @@
 }
 
 #pause-quiz-info-desc,
+#quiz-field-info-keys,
 #quiz-field-info-desc {
   font-family: "Orbitron", monospace;
   font-size: 10px;
@@ -308,6 +309,10 @@
   opacity: 0.85;
 }
 
+
+#quiz-field-info-keys:empty {
+  display: none;
+}
 
 /* レベルデータ初回ロード中/失敗時のメッセージ（quiz.js の renderQuizCheck が挿入） */
 .quiz-level-loading {

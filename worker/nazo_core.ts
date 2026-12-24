@@ -5,7 +5,13 @@
 // ─────────────────────────────────────────────
 
 /** 画面の部品（形はクライアントの public/nazo/nazo_page.js が決める。サーバーは中を見ない） */
-export type Block = { t: string; [key: string]: unknown };
+export type Block = { t: string; [key: string]: unknown } & Timed;
+
+/** 出す時期。need＝全部解けてから / until＝全部解けるまで。端末には送らない */
+export interface Timed {
+  need?: string[];
+  until?: string[];
+}
 
 export interface NazoStep {
   /** 正解。matchAnswer の書き方（`*`＝何でも、`|`＝どちらか）。公開後は消さずに足すだけにする */
@@ -18,11 +24,11 @@ export interface NazoStep {
   ng?: string;
 }
 
-/** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ / keep＝解いた後も残す（ボタンは消える） */
-export interface NazoDecor {
+/** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ（配列なら、どれかに合うとき） / keep＝解いた後も残す（ボタンは消える） */
+export interface NazoDecor extends Timed {
   page: string;
   after: string;
-  when?: Record<string, string | number>;
+  when?: Record<string, string | number> | Record<string, string | number>[];
   keep?: boolean;
   blocks: Block[];
 }
@@ -182,6 +188,13 @@ export function isOpen(it: NazoItem, p: Progress): boolean {
   return it.requires.every((k) => p.solved.has(k));
 }
 
+/** 今の段階で出してよいものだけを選び、時期の欄を落とす */
+function onTime<T extends Timed>(list: readonly T[], p: Progress): Omit<T, keyof Timed>[] {
+  return list
+    .filter(({ need = [], until }) => need.every((k) => p.solved.has(k)) && !until?.every((k) => p.solved.has(k)))
+    .map(({ need: _need, until: _until, ...rest }) => rest);
+}
+
 /** 一覧に出す盤面の番号「章-何番目」。まだ開いていない問題も数に入れて、後から番号が変わらないようにする */
 function levelNumber(items: readonly NazoItem[], it: NazoItem): string {
   const same = items.filter((o) => o.chapter === it.chapter && o.level?.tab === "nazo");
@@ -209,12 +222,12 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         title: it.title,
         solved,
         step: p.steps.get(it.k) ?? 0,
-        blocks: it.blocks,
+        blocks: onTime(it.blocks, p),
         hints: it.hints.length,
         listen: solved ? [] : (it.listen ?? []),
         level,
-        decor: it.decor,
-        page: solved ? it.page : undefined,
+        decor: it.decor && onTime(it.decor, p),
+        page: solved && it.page ? { ...it.page, blocks: onTime(it.page.blocks, p) } : undefined,
       };
     }),
     logo: meta.last && p.solved.has(meta.last) ? undefined : meta.logo && { ...meta.logo, echo: unlocked ? undefined : meta.logo.echo },

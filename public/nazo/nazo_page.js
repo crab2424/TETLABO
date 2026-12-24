@@ -6,6 +6,7 @@
 //   cells … { rows, rule: 'tet'|'puyo', size }  マス目の絵（文字は quiz.js の盤面と同じ）
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>' | '?'（読めない札）| '='＋文字] }
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
+//   people … { v: [[文字, 一言], …] }  人の一覧
 //   input … 言葉の答えの入力欄（文字数は出さない）
 //
 // 右側は PUZZLE（問題）と RECORD（解くと読めるページ）の 2 枚。解いたら、その場で RECORD に切り替わる。
@@ -97,6 +98,11 @@ window.NazoPage = (() => {
             const row = el('div', 'nazo-tiles');
             b.v.forEach(name => row.append(tile(name)));
             return row;
+        }
+        if (b.t === 'people') {
+            const list = el('div', 'nazo-people');
+            for (const [name, note] of b.v) list.append(tile('=' + name), el('span', '', note));
+            return list;
         }
         if (b.t === 'arrange') return item && !item.solved ? arrangeForm(b, item) : block({ t: 'tiles', v: b.v }, null);
         if (b.t === 'input') return item && !item.solved ? answerForm(b, item) : null;

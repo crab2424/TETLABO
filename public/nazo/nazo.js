@@ -261,7 +261,7 @@ window.Nazo = (() => {
             return { message: said, kind: 'ok', extra: _paperOf(it.k) };
         }
         if (result.over) return null;
-        if (_owner().state?.items.find(x => x.k === it.k)?.solved) return { message: 'この問題は、もう解けている' };
+        if (_owner().state?.items.find(x => x.k === it.k)?.solved) return result.goal === undefined ? { message: 'この問題は、もう解けている' } : null;
         const a = `board:${result.rule}:${result.count}:${result.next}:${result.rows.join('/') || '-'}`;
         const res = await submit(it.k, a);
         if (res.r === 'ok') return { message: res.say || '正解', kind: 'ok', extra: _paperOf(it.k) };
@@ -274,6 +274,7 @@ window.Nazo = (() => {
     // ─── ほかの画面への差し込み ──────────────────────
     // どの画面の、どの条件で、何を出すかはサーバーから届く（item.decor）。
     // 画面を移ったときと、準備画面の選択が変わったときに呼ぶ
+    let entering = false; // 画面を移った直後（ほかの枠の登場に合わせて遅らせる）
     let taps = { k: null, list: [], note: '' }; // 続けて押すボタンの途中（画面を離れたら数え直す）
 
     function _context() {
@@ -283,30 +284,39 @@ window.Nazo = (() => {
         };
     }
 
+    // 中身が変わらないものは作り直さない（登場の動きとフォーカスを切らない）
     function decorate() {
         const hadFocus = !!document.querySelector('.nazo-decor .is-focused');
-        document.querySelectorAll('.nazo-decor').forEach(e => e.remove());
+        const old = new Map([...document.querySelectorAll('.nazo-decor')].map(e => [e.nazoKey, e]));
         const o = _owner();
-        if (closed || !o.opened || !o.state || !window.NazoPage) return;
+        const items = closed || !o.opened || !o.state || !window.NazoPage ? [] : o.state.items;
         const now = _context();
-        for (const it of o.state.items) {
+        for (const it of items) {
             for (const d of it.decor || []) {
                 if (it.solved && !d.keep) continue;
                 if (!document.getElementById(d.page + '-page')?.classList.contains('active')) continue;
-                if (Object.entries(d.when || {}).some(([key, v]) => now[key] !== v)) continue;
+                // when が配列なら、どれか 1 つに合えばよい
+                if (![].concat(d.when || {}).some(w => Object.entries(w).every(([key, v]) => now[key] === v))) continue;
+                const key = JSON.stringify([it.k, it.solved, d, taps.k === it.k && taps]);
+                if (old.delete(key)) continue;
                 const box = document.createElement('div');
                 box.className = 'nazo-decor';
+                box.nazoKey = key;
                 for (const b of d.blocks) {
                     if (b.t !== 'tap') box.append(window.NazoPage.block(b, null));
                     else if (!it.solved) box.append(_tapButton(it, b));
                 }
-                document.querySelector(d.after)?.after(box);
+                const anchor = document.querySelector(d.after);
+                anchor?.after(box);
+                // 列に直に並ぶ枠は、ほかの枠と同じ動きで出す（枠の中に足す札は、その枠と一緒に動く）
+                if (anchor?.parentElement.classList.contains('check-col')) window.replayMenuEnter?.(box, entering ? 5 : 0);
             }
         }
+        old.forEach(e => e.remove());
         if (hadFocus) window.FocusNav?.restoreFocus('nazo-tap');
     }
 
-    // of 回押すと、押した順を答えとして送る
+    // of 回押すと、押した順を答えとして送る。off は押せないボタン（枠の高さをそろえるために出す）
     function _tapButton(it, b) {
         const mine = taps.k === it.k ? taps : { list: [], note: '' };
         const wrap = document.createElement('div');
@@ -314,7 +324,7 @@ window.Nazo = (() => {
         const btn = document.createElement('button');
         btn.className = 'menu-btn btn-secondary';
         btn.textContent = b.label;
-        btn.disabled = mine.list.length >= b.of;
+        btn.disabled = !!b.off || mine.list.length >= b.of;
         btn.onclick = () => _tap(it, b);
         const count = document.createElement('p');
         count.className = 'nazo-tap-count';
@@ -412,7 +422,10 @@ window.Nazo = (() => {
         const o = _owner();
         _applyLogo(logo); // CREDITS は開くときに初めて読み込まれる
         taps = { k: null, list: [], note: '' };
+        document.querySelectorAll('.nazo-decor').forEach(e => e.remove());
+        entering = true;
         decorate();
+        entering = false;
         if (pageId === 'nazo') {
             o.unread = false;
             _save();

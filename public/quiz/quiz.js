@@ -24,7 +24,7 @@ let _isQuizLevelsLoaded = false;
 //   startText               始めたときに盤面の上に出す一言
 //   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
 //   solved                  解いた印を付ける
-//   onEnd(result)           終わったときに呼ぶ。result = { rule, count, next, rows, over }
+//   onEnd(result)           終わったときに呼ぶ。result = { rule, count, next, rows, over, goal }（goal = 目標に届いたか。目標が無ければ undefined）
 //                           返り値 { message, kind, extra }（extra は一言の下に出す要素）
 let QUIZ_HIDDEN = [];
 
@@ -823,7 +823,7 @@ class QuizManager {
     // ─── クリア時処理 ─────────────────────────────
     _onClear() {
         if (this.isClear || this.isFailed) return;
-        if (this.currentLevel?.hidden) { this._onHiddenEnd(); return; }
+        if (this.currentLevel?.hidden) { this._onHiddenEnd(false, true); return; }
         this.isClear = true;
         window.Stats?.endQuiz('ok'); // 成績（STATS）
         // 正解音はシングルのクリア音・PRACTICEのGOAL達成音と同一キー('clear')に統一。
@@ -865,7 +865,8 @@ class QuizManager {
 
     // ─── 番号の付かない問題の終わり（盤面を残したまま帯を出す） ─────────
     // over: 積み上がって終わった（置き切っていない）
-    _onHiddenEnd(over = false) {
+    // goal: 目標（clearCondition）に届いて終わった
+    _onHiddenEnd(over = false, goal = false) {
         this.isFailed = true; // 二重に終わらせない・やり直しのフックを終わった扱いにする
         this._stopGame();
         const level = this.currentLevel;
@@ -879,6 +880,7 @@ class QuizManager {
                 : level.nextPuyoPairs.map(p => p.map(c => _QUIZ_PUYO_CHARS[c]).join('')).join(','),
             rows: quizBoardRows(game, level.rule),
             over,
+            goal: level.clearCondition.type === 'none' ? undefined : goal,
         };
         _showQuizHoldBar(level, result);
     }
@@ -1198,8 +1200,6 @@ async function renderQuizCheck() {
 // ─── QUIZレベル開始 ──────────────────────────
 async function startQuizLevel(levelData) {
     if (!levelData) return;
-    // 番号の付かない問題のやり直し（直前も同じ問題）は、開始キー待ちとカウントダウンを挟まない
-    const instant = !!levelData.hidden && window._quizManager?.currentLevel?.id === levelData.id;
 
     currentQuizLevel = levelData;
 
@@ -1236,7 +1236,7 @@ async function startQuizLevel(levelData) {
     }
 
     // マネージャーの再生成
-    window._quizManager = new QuizManager();
+    const manager = window._quizManager = new QuizManager();
 
     // ─── フィールドオーバーレイのヘッダーテキスト更新（pause-quiz-info と同じ構造） ───
     const ruleTitleEl = document.getElementById('quiz-field-info-rule-title');
@@ -1245,8 +1245,7 @@ async function startQuizLevel(levelData) {
     if (ruleTitleEl || descEl || goalEl) {
         if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(levelData, ' — ');
         if (descEl)      descEl.textContent      = levelData.description;
-        // 番号の付かない問題は何度でも試すものなので、やり直しのキーをいつも見せておく
-        if (goalEl)      goalEl.textContent      = levelData.hidden ? `${_quizRestartLabel()} でやり直し` : quizGoalText(levelData);
+        if (goalEl)      goalEl.textContent      = quizGoalText(levelData);
     }
 
     // ─── ルールに応じてゲームインスタンスを準備 ───
@@ -1290,14 +1289,6 @@ async function startQuizLevel(levelData) {
         // ロードした盤面を画面に即座に反映
         if (typeof pg._render === 'function') pg._render();
 
-        if (instant) {
-            if (pg.state !== 'idle') return;
-            pg.state = 'starting';
-            _showQuizStartText(levelData);
-            pg._startGameplay();
-            return;
-        }
-
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
             // ★ PUYO シングルと同じく、カウントダウン中も DAS をチャージしておく（game/puyo/lifecycle.js start()）。
@@ -1307,7 +1298,7 @@ async function startQuizLevel(levelData) {
             pg.state = 'starting';
             pg._startCountdownDas();
             runCountdown('countdown-overlay', 'countdown-text', () => {
-                if (pg.state !== 'starting') return;
+                if (pg.state !== 'starting' || window._quizManager !== manager) return; // カウントダウン中にやり直された
                 _showQuizStartText(levelData);
                 pg._startGameplay();
             }, null, undefined, false, pg.clock);
@@ -1346,15 +1337,10 @@ async function startQuizLevel(levelData) {
         if (typeof tg.drawNext === 'function') tg.drawNext();
         if (typeof tg.drawHold === 'function') tg.drawHold();
 
-        if (instant) {
-            _showQuizStartText(levelData);
-            tg._startGameplay();
-            return;
-        }
-
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
             runCountdown('countdown-overlay', 'countdown-text', () => {
+                if (window._quizManager !== manager) return; // カウントダウン中にやり直された
                 _showQuizStartText(levelData);
                 tg._startGameplay();
             }, null);
@@ -1394,7 +1380,10 @@ function _showQuizHoldBar(level, result) {
     const bar = document.getElementById('quiz-hold-bar');
     if (!bar) return;
     _showQuizStartText(null);
-    _setQuizHoldMessage(result.over ? '置ききれなかった' : '', '');
+    if (result.goal) {
+        _setQuizHoldMessage('GOAL 達成', 'ok');
+        window.SeManager?.play('clear');
+    } else _setQuizHoldMessage(result.over ? '置ききれなかった' : result.goal === false ? 'GOAL に届かなかった' : '', '');
     const extra = document.getElementById('quiz-hold-extra');
     extra.textContent = '';
     document.getElementById('quiz-hold-retry').onclick = () => startQuizLevel(level);
@@ -1487,6 +1476,9 @@ function _showQuizFieldHeader(levelData) {
         if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(levelData, ' — ');
         if (descEl)      descEl.textContent      = levelData.description;
         if (goalEl)      goalEl.textContent      = quizGoalText(levelData);
+        // 番号の付かない問題は何度でも試すものなので、やり直しのキーをいつも見せておく
+        const keysEl = document.getElementById('quiz-field-info-keys');
+        if (keysEl)      keysEl.textContent      = levelData.hidden ? `${_quizRestartLabel()} でやり直し` : '';
     } else {
         overlay.style.display = 'none';
         // NEXTキャンバスもクリア

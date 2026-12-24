@@ -1110,7 +1110,7 @@
       if (playerRow) { const it = rowToggle(playerRow, document.getElementById('versus-player-rule-toggle')); it.scrollAnchor = ruleAnchor; items.push(it); }
       if (cpuRow)    { const it = rowToggle(cpuRow,    document.getElementById('versus-cpu-rule-toggle'));    it.scrollAnchor = ruleAnchor; items.push(it); }
       if (cpuLvRow)  { const it = rowToggle(cpuLvRow,  document.getElementById('cpu-level-toggle'));         it.scrollAnchor = cpuAnchor;  items.push(it); }
-      $$('#versus-cpu-options .nazo-decor button').forEach(el => items.push({ el, key: 'nazo-tap', scrollAnchor: cpuAnchor }));
+      $$('#versus-cpu-options .nazo-decor button:not(:disabled)').forEach(el => items.push({ el, key: 'nazo-tap', scrollAnchor: cpuAnchor }));
       const assistAnchor = document.getElementById('versus-assist-options');
       $$('#versus-assist-options .option-row').forEach(row => {
         const it = rowToggle(row, row.querySelector('.option-toggle')); it.scrollAnchor = assistAnchor; items.push(it);
