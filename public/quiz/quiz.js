@@ -52,6 +52,10 @@ function quizGoalText(level) {
     return d ? `GOAL: ${d}` : '';
 }
 
+function _quizRestartLabel() {
+    return (typeof loadKeys === 'function' && loadKeys().restart?.label) || 'R';
+}
+
 function _escQuizText(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -1241,7 +1245,8 @@ async function startQuizLevel(levelData) {
     if (ruleTitleEl || descEl || goalEl) {
         if (ruleTitleEl) ruleTitleEl.textContent = quizLevelLabel(levelData, ' — ');
         if (descEl)      descEl.textContent      = levelData.description;
-        if (goalEl)      goalEl.textContent      = quizGoalText(levelData);
+        // 番号の付かない問題は何度でも試すものなので、やり直しのキーをいつも見せておく
+        if (goalEl)      goalEl.textContent      = levelData.hidden ? `${_quizRestartLabel()} でやり直し` : quizGoalText(levelData);
     }
 
     // ─── ルールに応じてゲームインスタンスを準備 ───
@@ -1393,6 +1398,7 @@ function _showQuizHoldBar(level, result) {
     const extra = document.getElementById('quiz-hold-extra');
     extra.textContent = '';
     document.getElementById('quiz-hold-retry').onclick = () => startQuizLevel(level);
+    document.querySelector('#quiz-hold-retry span:last-child').textContent = `RETRY (${_quizRestartLabel()})`;
     const back = document.getElementById('quiz-hold-back');
     back.querySelector('span:last-child').textContent = level.backLabel || 'LEVEL SELECT';
     back.onclick = () => {

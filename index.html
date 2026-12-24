@@ -308,7 +308,12 @@
           <span class="menu-btn-icon">◀</span>
           <span>BACK</span>
         </button>
-        <p id="nazo-note">答えに文字の入力があるので、PC で遊んでください。<br>コントローラーだけでは進められません</p>
+        <p id="nazo-note">
+          <!-- 今フォーカスがある場所で押せるキー（出し分けは css/pages/nazo.css） -->
+          <span class="nazo-keys" data-at="list">↑↓ 記録を選ぶ　←→ PUZZLE / RECORD　ENTER 中へ進む</span>
+          <span class="nazo-keys" data-at="pane">↑↓←→ 移動　ENTER 決定　左端の ← で一覧へ戻る</span>
+          <span class="nazo-keys" data-at="input">ENTER 答える　ESC 入力を終える</span>
+          答えに文字の入力があるので、PC で遊んでください。<br>コントローラーだけでは進められません</p>
         <button class="menu-btn btn-secondary" id="nazo-reset" style="display: none" onclick="NazoPage.confirmReset()">
           <span class="menu-btn-icon">↺</span>
           <span>RESET</span>
@@ -1917,7 +1922,7 @@
   <script src="game/puyo/engine.js?v=25"></script>
   <script src="game/puyo/input.js?v=13"></script>
   <script src="game/puyo/draw.js?v=12"></script>
-  <script src="quiz/quiz.js?v=18"></script>
+  <script src="quiz/quiz.js?v=19"></script>
   <!-- router.js を責務別に4分割（旧 src/app/router.js はバックアップとして残置・未読込）。読込順: modes→cpu_loader→versus→navigation -->
   <script src="app/modes.js?v=41"></script>
   <script src="app/cpu_worker_pool.js?v=1"></script>
@@ -1931,7 +1936,7 @@
   <script src="app/ranking.js?v=6"></script>
   <script src="app/replays.js?v=14"></script>
   <script src="app/stats_page.js?v=8"></script>
-  <script src="app/focus_nav.js?v=41"></script>
+  <script src="app/focus_nav.js?v=42"></script>
   <!-- 【デバッグ用・隠し機能】VERSUS中の盤面入れ替え（Shift+Alt+S / 9キー） -->
   <script src="app/board_swap.js?v=15"></script>
   <!-- PRACTICE は focus_nav の rowHandlers / suspended に登録するため、focus_nav.js の後に読む -->
@@ -1945,7 +1950,7 @@
   <script src="assist/assist_tet.js?v=24"></script>
   <script src="assist/assist_puyo.js?v=7"></script>
   <script src="nazo/nazo.js?v=5"></script>
-  <script src="nazo/nazo_page.js?v=5"></script>
+  <script src="nazo/nazo_page.js?v=6"></script>
   <script type="module" src="/src/online/online.tsx"></script>
 </body>
 

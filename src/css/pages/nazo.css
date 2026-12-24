@@ -95,6 +95,7 @@
   flex: 1;
   padding: 9px 12px;
   font-size: 12px;
+  line-height: 18px; /* 鍵の絵文字が付いても高さを変えない */
 }
 #nazo-detail {
   display: flex;
@@ -126,6 +127,16 @@
   text-align: center;
   text-wrap: balance;
   color: var(--text-dim);
+}
+/* キーの案内。今フォーカスがある場所の分だけを出す */
+.nazo-keys {
+  display: none;
+  color: var(--text);
+}
+#nazo-container.has-list:has(#nazo-list .is-focused):not(:has(.nazo-input:focus)) .nazo-keys[data-at="list"],
+#nazo-container.has-list:has(#nazo-detail.is-focused, #nazo-detail .is-focused):not(:has(.nazo-input:focus)) .nazo-keys[data-at="pane"],
+#nazo-container:has(.nazo-input:focus) .nazo-keys[data-at="input"] {
+  display: block;
 }
 .nazo-chapter,
 .nazo-subheading {
@@ -232,6 +243,12 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+.nazo-help {
+  margin: -6px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-dim);
 }
 .nazo-tile-btn {
   padding: 0;

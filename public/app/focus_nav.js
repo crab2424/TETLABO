@@ -1301,7 +1301,7 @@
   });
 
   // NAZO（public/nazo/nazo_page.js）: 左の一覧・右の入力欄やヒント・下のボタン。描き直しても data-nav-key で同じ項目へ戻る。
-  // 一覧にいる間は、上下で問題、左右で RECORD / PUZZLE が別々に変わる（どちらもフォーカスは一覧に残る）。
+  // 一覧にいる間は、上下で問題、左右で PUZZLE / RECORD が別々に変わる（どちらもフォーカスは一覧に残る）。
   // 決定で右側の中へ入り、← か、一番上からの ↑ で一覧へ戻る。タブのボタンはマウス専用
   const nazoPane = () => document.getElementById('nazo-detail');
   const nazoShownIn = (pane) => {
@@ -1363,7 +1363,7 @@
           return to === undefined ? back : open(to);
         }
         open(cur);
-        const to = document.querySelector(`#nazo-tabs [data-nav-key="tab:${dir === 'left' ? 'record' : 'puzzle'}"]`);
+        const to = document.querySelector(`#nazo-tabs [data-nav-key="tab:${dir === 'left' ? 'puzzle' : 'record'}"]`);
         if (to && !to.classList.contains('active')) {
           window.NazoPage.showTab(to.dataset.navKey.slice(4), items[cur].key);
           playCursorSe();

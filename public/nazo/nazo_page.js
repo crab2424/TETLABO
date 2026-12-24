@@ -8,7 +8,7 @@
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
 //   input … 言葉の答えの入力欄（文字数は出さない）
 //
-// 右側は RECORD（解くと読めるページ）と PUZZLE（問題）の 2 枚。解いたら、その場で RECORD に切り替わる。
+// 右側は PUZZLE（問題）と RECORD（解くと読めるページ）の 2 枚。解いたら、その場で RECORD に切り替わる。
 // ─────────────────────────────────────────────
 window.NazoPage = (() => {
     const TET = 'IOTJLSZG';
@@ -148,7 +148,7 @@ window.NazoPage = (() => {
         turn.classList.toggle('is-off', st.held === null);
         turn.setAttribute('aria-disabled', String(st.held === null));
         actions.append(turn, button('btn-primary', '▶', 'ANSWER', () => answer(item.k, 'tiles:' + st.v.join(',')), 'answer'));
-        box.append(row, actions);
+        box.append(row, el('p', 'nazo-help', '札を選び、別の札を選ぶと入れ替わる。TURN は、選んでいる札の向きを変える'), actions);
         return box;
     }
 
@@ -224,7 +224,7 @@ window.NazoPage = (() => {
     function renderTabs(box, state, item) {
         box.textContent = '';
         if (!state || !state.unlocked) return;
-        for (const [id, label] of [['record', 'RECORD'], ['puzzle', 'PUZZLE']]) {
+        for (const [id, label] of [['puzzle', 'PUZZLE'], ['record', 'RECORD']]) {
             const b = el('button', 'opt-btn', id === 'record' && !item.solved ? `🔒 ${label}` : label);
             b.classList.toggle('active', tabOf(item) === id);
             b.dataset.navKey = 'tab:' + id;
@@ -259,7 +259,7 @@ window.NazoPage = (() => {
         if (tabOf(item) === 'record') {
             const page = paper(item.k);
             if (page) box.append(...messageRow(item), page, ...nextRow(state));
-            else box.append(el('p', 'nazo-text is-center is-dim', 'このページは、まだ読めない。問題が解けると戻ってくる'));
+            else box.append(el('p', 'nazo-text is-center is-dim', 'このページは、まだ読めない。PUZZLE の問題が解けると戻ってくる'));
             return box;
         }
 
@@ -310,6 +310,7 @@ window.NazoPage = (() => {
         list.textContent = '';
         body.textContent = '';
         $('nazo-title').textContent = state ? state.menu.label : '';
+        $('nazo-container').classList.toggle('has-list', !!(state && state.unlocked));
         $('nazo-reset').style.display = state && state.unlocked ? '' : 'none';
         list.style.display = state && state.unlocked ? '' : 'none';
 
@@ -325,6 +326,7 @@ window.NazoPage = (() => {
         } else {
             const item = state.items.find(it => it.k === selected) || state.items.find(it => !it.solved) || state.items[state.items.length - 1];
             selected = item.k;
+            tab = tabOf(item); // 決まったら、ほかの問題へ移っても勝手には変えない
             if (state.unlocked) renderList(list, state);
             list.scrollTop = listTop;
             body.append(detail(state, item));
