@@ -7,10 +7,11 @@
 /** 画面の部品（形はクライアントの public/nazo/nazo_page.js が決める。サーバーは中を見ない） */
 export type Block = { t: string; [key: string]: unknown } & Timed;
 
-/** 出す時期。need＝全部解けてから / until＝全部解けるまで。端末には送らない */
+/** 出す時期。need＝全部解けてから / until＝全部解けるまで / step＝その問題自身の段が、この数だけ解けてから。端末には送らない */
 export interface Timed {
   need?: string[];
   until?: string[];
+  step?: number;
 }
 
 export interface NazoStep {
@@ -22,6 +23,16 @@ export interface NazoStep {
   view?: ("mask" | "trim")[];
   /** 外れたときの一言（無ければ画面の決まり文句） */
   ng?: string;
+  /** この段が解けたときの一言（最後の段で無ければ、問題の say） */
+  say?: string;
+}
+
+/** 画面 page に並ぶ要素 items を選べるようにする。答えは pick:<items の中の value の文字> */
+export interface NazoPick extends Timed {
+  page: string;
+  items: string;
+  value: string;
+  label: string;
 }
 
 /** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ（配列なら、どれかに合うとき） / keep＝解いた後も残す（ボタンは消える） */
@@ -46,6 +57,8 @@ export interface NazoItem {
   /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN */
   level?: { rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
   decor?: NazoDecor[];
+  /** 解いた後は送らない */
+  pick?: NazoPick;
   hints: string[];
   /** 正解したときの短い知らせ */
   say?: string;
@@ -189,10 +202,10 @@ export function isOpen(it: NazoItem, p: Progress): boolean {
 }
 
 /** 今の段階で出してよいものだけを選び、時期の欄を落とす */
-function onTime<T extends Timed>(list: readonly T[], p: Progress): Omit<T, keyof Timed>[] {
+function onTime<T extends Timed>(list: readonly T[], p: Progress, done: number): Omit<T, keyof Timed>[] {
   return list
-    .filter(({ need = [], until }) => need.every((k) => p.solved.has(k)) && !until?.every((k) => p.solved.has(k)))
-    .map(({ need: _need, until: _until, ...rest }) => rest);
+    .filter(({ need = [], until, step = 0 }) => done >= step && need.every((k) => p.solved.has(k)) && !until?.every((k) => p.solved.has(k)))
+    .map(({ need: _need, until: _until, step: _step, ...rest }) => rest);
 }
 
 /** 一覧に出す盤面の番号「章-何番目」。まだ開いていない問題も数に入れて、後から番号が変わらないようにする */
@@ -211,6 +224,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
     entry: meta.entry,
     items: visible.map((it) => {
       const solved = p.solved.has(it.k);
+      const step = p.steps.get(it.k) ?? 0;
       let level;
       if (it.level) {
         const num = it.level.num ?? levelNumber(items, it);
@@ -221,13 +235,14 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         chapter: it.chapter,
         title: it.title,
         solved,
-        step: p.steps.get(it.k) ?? 0,
-        blocks: onTime(it.blocks, p),
+        step,
+        blocks: onTime(it.blocks, p, step),
         hints: it.hints.length,
         listen: solved ? [] : (it.listen ?? []),
         level,
-        decor: it.decor && onTime(it.decor, p),
-        page: solved && it.page ? { ...it.page, blocks: onTime(it.page.blocks, p) } : undefined,
+        decor: it.decor && onTime(it.decor, p, step),
+        pick: it.pick && !solved ? onTime([it.pick], p, step)[0] : undefined,
+        page: solved && it.page ? { ...it.page, blocks: onTime(it.page.blocks, p, step) } : undefined,
       };
     }),
     logo: meta.last && p.solved.has(meta.last) ? undefined : meta.logo && { ...meta.logo, echo: unlocked ? undefined : meta.logo.echo },

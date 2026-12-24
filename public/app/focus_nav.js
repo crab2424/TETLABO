@@ -1236,23 +1236,49 @@
     },
   });
 
-  register('credits', {
-    getItems: () => $$('#credits-buttons button'),
-    initialIndex: 0,
-    scrollPane: () => document.querySelector('#credits-page .credits-list'),
-  });
-
-  register('changelog', {
-    getItems: () => $$('#changelog-page .btn-back'),
-    initialIndex: 0,
-    scrollPane: () => document.querySelector('#changelog-page .changelog-list'),
-  });
-
-  register('practice-help', {
-    getItems: () => $$('#practice-help-buttons button'),
-    initialIndex: 0,
-    scrollPane: () => document.querySelector('#practice-help-page .practice-help-list'),
-  });
+  // 読むだけのページ: 上下キーは中身のスクロール。
+  // 中身に選べるボタン（nazo/nazo.js の .nazo-pick）があるときだけ、見えているボタンへは上下で移り、
+  // 次のボタンが見えるまではスクロールする
+  function registerReading(pageId, buttons, paneSel){
+    const pane = () => document.querySelector(`#${pageId}-page ${paneSel}`);
+    const picks = () => $$('.nazo-pick', pane());
+    const inView = (el) => {
+      const box = pane().getBoundingClientRect(), r = el.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    };
+    // 今の項目から dir の方向にある、見えているボタン。上のボタン列（BACK など）は一番上とみなす
+    const nextPick = (el, dir) => {
+      const list = picks(), cur = list.indexOf(el);
+      if (dir === 'down') return list.find((b, i) => i > cur && inView(b));
+      return cur < 0 ? undefined : list.slice(0, cur).reverse().find(inView);
+    };
+    register(pageId, {
+      getItems: () => {
+        const items = [...$$(buttons)];
+        if (!pane()) return items;
+        return items.concat(picks().map(el => ({
+          el,
+          // 送った後で隠れているボタンは押さず、見えているボタンへ移る
+          onActivate: () => {
+            if (inView(el)) { el.click(); return; }
+            const i = currentItems().findIndex(it => it.el === picks().find(inView));
+            if (i >= 0) applyFocus(i, { sound: true });
+          },
+        })));
+      },
+      initialIndex: 0,
+      scrollPane: (it, dir) => (it && nextPick(it.el, dir) ? null
+        : it && it.el.matches('.nazo-pick') && dir === 'up' && pane().scrollTop <= 0 ? null : pane()),
+      onMove2D: (dir, cur, items) => {
+        if (!picks().length || dir === 'left' || dir === 'right') return null;
+        const to = nextPick(items[cur].el, dir);
+        return to ? items.findIndex(it => it.el === to) : 0;
+      },
+    });
+  }
+  registerReading('credits', '#credits-buttons button', '.credits-list');
+  registerReading('changelog', '#changelog-page .btn-back', '.changelog-list');
+  registerReading('practice-help', '#practice-help-buttons button', '.practice-help-list');
 
   register('ranking', {
     getItems: () => {

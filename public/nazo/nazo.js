@@ -314,6 +314,51 @@ window.Nazo = (() => {
         }
         old.forEach(e => e.remove());
         if (hadFocus) window.FocusNav?.restoreFocus('nazo-tap');
+        _renderPicks(items);
+    }
+
+    // ─── 画面に並ぶものから 1 つ選ぶ ───────────────────
+    // どの画面の何を選べるかはサーバーから届く（item.pick）。要素の先頭に小さなボタンを足す
+    let picked = null; // 外れた後の待ち { value, text }
+
+    function _renderPicks(items) {
+        const it = items.find(x => x.pick && document.getElementById(x.pick.page + '-page')?.classList.contains('active'));
+        if (!it) {
+            document.querySelectorAll('.nazo-pick').forEach(b => b.remove());
+            return;
+        }
+        document.querySelectorAll(`#${it.pick.page}-page ${it.pick.items}`).forEach(entry => {
+            const valueEl = entry.querySelector(it.pick.value);
+            if (!valueEl) return;
+            let btn = entry.querySelector('.nazo-pick');
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.className = 'nazo-pick';
+                valueEl.parentElement.append(btn);
+            }
+            const value = valueEl.textContent.trim();
+            const wrong = picked?.value === value;
+            btn.textContent = wrong ? picked.text : it.pick.label;
+            btn.classList.toggle('is-wrong', wrong);
+            btn.setAttribute('aria-disabled', String(!!picked));
+            btn.onclick = () => _pick(it, value);
+        });
+    }
+
+    async function _pick(it, value) {
+        if (picked) return;
+        const mine = picked = { value, text: '…' };
+        decorate();
+        const res = await submit(it.k, 'pick:' + value);
+        const failed = res.r === 'error' || res.r === 'busy';
+        if (res.r === 'ok' || res.r === 'none') picked = null;
+        else {
+            mine.text = failed ? '通信できませんでした' : res.say || '違うようだ';
+            setTimeout(() => { picked = null; decorate(); }, failed ? 3000 : res.waitMs || 2000);
+        }
+        if (res.r === 'ok') _afterAction(_owner(), it.k, '', res);
+        decorate();
+        window.FocusNav?.restoreFocus();
     }
 
     // of 回押すと、押した順を答えとして送る。off は押せないボタン（枠の高さをそろえるために出す）
@@ -456,6 +501,7 @@ window.Nazo = (() => {
         boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
+        solvedWith: k => (_owner().solved[k] || []).at(-1) || '',
         hintsOf: k => (_owner().hints[k] || []).filter(Boolean),
     };
 })();

@@ -265,8 +265,73 @@
   border-color: #d6bc82;
   background: rgba(214, 188, 130, 0.16);
 }
-.nazo-answer .menu-btn.is-off {
+.nazo-answer .menu-btn.is-off,
+.nazo-answer .menu-btn.is-wait {
   opacity: 0.4;
+}
+
+/* 札の表。空いている 1 つに札をはめる */
+.nazo-slots {
+  display: grid;
+  justify-content: center;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+}
+.nazo-slot-head {
+  font-family: "Orbitron", monospace;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+.nazo-slots .nazo-tile,
+.nazo-tiles.is-small .nazo-tile {
+  width: 48px;
+  height: 48px;
+}
+.nazo-slots .nazo-cells,
+.nazo-tiles.is-small .nazo-cells {
+  zoom: 0.6;
+}
+.nazo-slots .nazo-tile.is-letter {
+  font-size: 20px;
+}
+.nazo-tiles.is-small {
+  align-self: center;
+  max-width: 400px; /* 7 枚で折り返す */
+  gap: 8px;
+}
+.nazo-tile.is-slot {
+  border-style: dashed;
+  border-color: #d6bc82;
+}
+
+/* 画面に並ぶものから 1 つ選ぶボタン（nazo.js の _renderPicks） */
+.nazo-pick {
+  align-self: center;
+  margin-left: auto;
+  padding: 5px 14px;
+  border: 1px solid rgba(214, 188, 130, 0.5);
+  border-radius: 6px;
+  background: rgba(214, 188, 130, 0.08);
+  font-family: var(--font-main);
+  font-size: 12px;
+  color: #d6bc82;
+  cursor: pointer;
+}
+.nazo-pick:hover,
+.nazo-pick.is-focused {
+  border-color: #d6bc82;
+  background: rgba(214, 188, 130, 0.22);
+}
+.nazo-pick[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.nazo-pick.is-wrong {
+  opacity: 1;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 /* ほかの画面に足すもの */

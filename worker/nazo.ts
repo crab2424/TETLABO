@@ -136,8 +136,10 @@ export async function handleNazo(req: Request, env: Env, action: string): Promis
   // 正解: 足した後の中身も一緒に返す（端末は a を答えの一覧に足して覚える）
   const answers = { ...body.answers, [v.k]: [...(body.answers[v.k] ?? []).slice(0, v.step), body.a] };
   const after = progressOf(items, answers);
+  const solved = after.solved.has(v.k);
+  const say = v.item.steps[v.step ?? 0].say ?? (solved ? v.item.say : undefined);
   return json(
-    { r: "ok", k: v.k, step: v.step, solved: after.solved.has(v.k), say: v.item.say, state: publicState(meta, items, after) },
+    { r: "ok", k: v.k, step: v.step, solved, say, state: publicState(meta, items, after) },
     NO_STORE,
   );
 }

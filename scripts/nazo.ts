@@ -124,6 +124,18 @@ function check({ items, sources }: ReturnType<typeof build>) {
       if (!/^#[\w-]+$/.test(d.after) || !html.includes(`id="${d.after.slice(1)}"`)) fail(`${src.doc}: 差し込み先「${d.after}」が index.html に無い`);
       if (!html.includes(`id="${d.page}-page"`)) fail(`${src.doc}: 差し込み先の画面「${d.page}」が無い`);
     }
+    if (src.pick) {
+      // 選ばせる要素と、正解の値が 1 か所だけにあるか（後から足した分で答えが増えていないか）
+      const { page, items: item, value } = src.pick;
+      const file = join(ROOT, `public/pages/${page}.html`);
+      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+      if (!text.includes(`id="${page}-page"`) || !text.includes(`class="${item.slice(1)}"`)) fail(`${src.doc}: 選ばせる要素「${page} ${item}」が無い`);
+      for (const [str, want] of src.tests) {
+        if (want !== "ok" || !str.startsWith("pick:")) continue;
+        const n = text.split(`class="${value.slice(1)}">${str.slice(5)}<`).length - 1;
+        if (n !== 1) fail(`${src.doc}: 正解の値が ${n} か所にある`);
+      }
+    }
     if (src.hints.length !== 3) fail(`${src.doc}: ヒントが 3 段でない`);
     if (!src.tests?.some(([, want]) => want === "ok")) fail(`${src.doc}: 正解になる tests が無い`);
     for (const [str, want, step = 0] of src.tests ?? []) {
@@ -156,7 +168,7 @@ function checkLeak(sources: Source[]) {
     } else if (v && typeof v === "object") Object.values(v).forEach((x) => collect(doc, x));
   };
   for (const s of sources) {
-    collect(s.doc, { blocks: s.blocks, steps: s.steps, hints: s.hints, page: s.page, say: s.say, tests: s.tests, decor: s.decor?.map((d) => d.blocks) });
+    collect(s.doc, { pick: s.pick?.label, blocks: s.blocks, steps: s.steps, hints: s.hints, page: s.page, say: s.say, tests: s.tests, decor: s.decor?.map((d) => d.blocks) });
     if (s.level) collect(s.doc, { rows: s.level.rows?.join("/"), startText: s.level.startText });
     collect(s.doc, s.k + "/".repeat(16 - Math.min(16, s.k.length)));
     secrets.set(s.k, s.doc);

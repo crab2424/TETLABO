@@ -6,6 +6,7 @@
 //   cells … { rows, rule: 'tet'|'puyo', size }  マス目の絵（文字は quiz.js の盤面と同じ）
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>' | '?'（読めない札）| '='＋文字] }
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
+//   fill … { rows: [[見出し, [札 | '' = 空き, …]], …], cols: [列の見出し], v: 選べる札 }  空き 1 つに札をはめる。答えは tiles:<札>
 //   people … { v: [[文字, 一言], …] }  人の一覧
 //   input … 言葉の答えの入力欄（文字数は出さない）
 //
@@ -22,12 +23,15 @@ window.NazoPage = (() => {
 
     let selected = null;  // 選んでいる問題の k
     let tab = null;       // 'record' | 'puzzle'（null = 解けていれば record）
+    let listed = null;    // 一覧で見える所まで送った問題の k
     let shown = '';       // 今出している中身。変わったときだけふわっと出す
     let message = null;   // { k, text, kind } 答えへの返事
     let loading = false;
     let failed = false;
     let sending = false;
-    let waitUntil = 0;    // 外れた後、次に送れる時刻
+    const waits = {};     // k → 外れた後、次に送れる時刻
+    let waitTimer = null;
+    const filled = {};    // k → 空きにはめた札
     let drafts = {};      // k → 入力欄の書きかけ（描き直しても、ほかの問題を見て戻っても消さない）
     const arranged = {};  // k → { v: 札の今の並び, held: 選んでいる番号 | null }
 
@@ -104,6 +108,7 @@ window.NazoPage = (() => {
             for (const [name, note] of b.v) list.append(tile('=' + name), el('span', '', note));
             return list;
         }
+        if (b.t === 'fill') return fillForm(b, item);
         if (b.t === 'arrange') return item && !item.solved ? arrangeForm(b, item) : block({ t: 'tiles', v: b.v }, null);
         if (b.t === 'input') return item && !item.solved ? answerForm(b, item) : null;
         return null;
@@ -153,9 +158,71 @@ window.NazoPage = (() => {
         }, 'turn');
         turn.classList.toggle('is-off', st.held === null);
         turn.setAttribute('aria-disabled', String(st.held === null));
-        actions.append(turn, button('btn-primary', '▶', 'ANSWER', () => answer(item.k, 'tiles:' + st.v.join(',')), 'answer'));
+        actions.append(turn, answerButton(item.k, () => answer(item.k, 'tiles:' + st.v.join(','))));
         box.append(row, el('p', 'nazo-help', '札を選び、別の札を選ぶと入れ替わる。TURN は、選んでいる札の向きを変える'), actions);
         return box;
+    }
+
+    // ─── 空きに札をはめる ────────────────────────────
+    // 札を選ぶと空きに入り、別の札を選ぶと入れ替わる。解いた後は、答えの札を入れて見せる
+    function fillForm(b, item) {
+        const open = !!item && !item.solved;
+        const put = open ? filled[item.k] : item && window.Nazo.solvedWith(item.k).slice('tiles:'.length);
+        const box = el('div', 'nazo-arrange');
+        const table = el('div', 'nazo-slots');
+        table.style.gridTemplateColumns = `auto repeat(${b.cols.length}, auto)`;
+        table.append(el('span'), ...b.cols.map(c => el('span', 'nazo-slot-head', c)));
+        for (const [head, names] of b.rows) {
+            table.append(el('span', 'nazo-slot-head', head));
+            b.cols.forEach((_, i) => {
+                const name = names[i];
+                if (name !== '') { table.append(name ? tile(name) : el('span')); return; }
+                const slot = put ? tile(put) : el('div', 'nazo-tile');
+                slot.classList.add('is-slot');
+                table.append(slot);
+            });
+        }
+        box.append(table);
+        if (!open) return box;
+        const row = el('div', 'nazo-tiles is-small');
+        b.v.forEach((name, i) => {
+            const t = el('button', 'nazo-tile-btn');
+            t.append(tile(name));
+            t.classList.toggle('is-held', put === name);
+            t.setAttribute('aria-pressed', String(put === name));
+            t.dataset.navKey = 'tile:' + i;
+            t.onclick = () => {
+                filled[item.k] = put === name ? null : name;
+                message = null;
+                render('tile:' + i);
+            };
+            row.append(t);
+        });
+        const actions = el('div', 'nazo-answer');
+        const send = answerButton(item.k, () => { if (put) answer(item.k, 'tiles:' + put); });
+        if (!put) { send.classList.add('is-off'); send.setAttribute('aria-disabled', 'true'); }
+        actions.append(send);
+        box.append(row, el('p', 'nazo-help', '札を選ぶと、空いた所に入る。別の札を選ぶと入れ替わる'), actions);
+        return box;
+    }
+
+    // 答えるボタン。外れた後に待つ問題では、送れるようになるまでの秒数を出す
+    function answerButton(k, onClick) {
+        const b = button('btn-primary', '▶', 'ANSWER', onClick, 'answer');
+        b.classList.add('nazo-send');
+        b.dataset.k = k;
+        showWait(b);
+        return b;
+    }
+
+    function showWait(b) {
+        const left = Math.ceil(((waits[b.dataset.k] || 0) - Date.now()) / 1000);
+        b.lastElementChild.textContent = left > 0 ? `WAIT ${left}` : 'ANSWER';
+        b.classList.toggle('is-wait', left > 0);
+        if (left > 0) {
+            clearTimeout(waitTimer);
+            waitTimer = setTimeout(() => document.querySelectorAll('.nazo-send').forEach(showWait), 250);
+        }
     }
 
     // ─── 言葉の入力欄 ──────────────────────────────
@@ -168,7 +235,7 @@ window.NazoPage = (() => {
         // ゲームやメニューのキー操作へ文字を渡さない（Escape は app/focus_nav.js が先に受ける）
         input.addEventListener('keydown', e => e.stopPropagation());
 
-        const send = button('btn-primary', '▶', 'ANSWER', null, 'answer');
+        const send = answerButton(item.k, null);
         send.type = 'submit';
         form.addEventListener('submit', e => {
             e.preventDefault();
@@ -179,7 +246,7 @@ window.NazoPage = (() => {
     }
 
     async function answer(k, a) {
-        if (sending || Date.now() < waitUntil) return;
+        if (sending || Date.now() < (waits[k] || 0)) return;
         const typing = document.activeElement?.id === 'nazo-answer-input';
         sending = true;
         tab = 'puzzle'; // 返事の一言と一緒に切り替えるので、中身が先に描き直されても RECORD へは移らない
@@ -191,12 +258,13 @@ window.NazoPage = (() => {
         }[res.r];
         message = { k, text: res.say || say, kind: res.r === 'ok' ? 'ok' : res.r === 'near' ? 'near' : 'ng' };
         tab = null;
-        if (res.waitMs) waitUntil = Date.now() + res.waitMs;
+        if (res.waitMs) waits[k] = Date.now() + res.waitMs;
         if (res.r === 'ok') {
             drafts[k] = '';
             window.SeManager?.play('clear');
         }
         render();
+        if (res.r !== 'ok') document.querySelector('.nazo-message')?.scrollIntoView({ block: 'nearest' }); // 枠の下に隠れていることがある
         if (res.r === 'ok') window.FocusNav?.restoreFocus(document.querySelector('[data-nav-key="next"]') ? 'next' : 'item:' + k);
         else if (typing) { $('nazo-answer-input')?.focus(); $('nazo-answer-input')?.select(); }
     }
@@ -254,7 +322,8 @@ window.NazoPage = (() => {
 
     function nextRow(state) {
         const next = state.items.find(it => !it.solved);
-        if (!next) return [];
+        // 全部解いた直後は、NEXT の代わりに終わりの文を出す（一覧の下にもあるが、送らないと見えないことがある）
+        if (!next) return message?.kind === 'ok' ? (state.tail || []).map(b => block({ ...b, center: true }, null)) : [];
         const row = el('div', 'nazo-actions');
         row.append(button('btn-primary', '▶', 'NEXT', () => { tab = null; select(next.k, 'item:' + next.k); }, 'next'));
         return [row];
@@ -335,6 +404,8 @@ window.NazoPage = (() => {
             tab = tabOf(item); // 決まったら、ほかの問題へ移っても勝手には変えない
             if (state.unlocked) renderList(list, state);
             list.scrollTop = listTop;
+            if (listed !== item.k) showInList(list); // 選んだ項目が変わったときだけ、見える所まで送る
+            listed = item.k;
             body.append(detail(state, item));
             renderTabs($('nazo-tabs'), state, item);
             const now = item.k + ':' + tabOf(item);
@@ -346,6 +417,14 @@ window.NazoPage = (() => {
             shown = now;
         }
         window.FocusNav?.restoreFocus(key);
+    }
+
+    function showInList(list) {
+        const el = list.querySelector('.is-selected');
+        if (!el) return;
+        const box = list.getBoundingClientRect(), r = el.getBoundingClientRect();
+        if (r.top < box.top + 8) list.scrollTop += r.top - box.top - 8;
+        else if (r.bottom > box.bottom - 8) list.scrollTop += r.bottom - box.bottom + 8;
     }
 
     function renderList(list, state) {
@@ -379,6 +458,7 @@ window.NazoPage = (() => {
         message = null;
         tab = null;
         shown = '';
+        listed = null;
         const empty = !window.Nazo.state;
         render();
         try {
@@ -409,6 +489,7 @@ window.NazoPage = (() => {
         selected = null;
         tab = null;
         drafts = {};
+        for (const k of Object.keys(filled)) delete filled[k];
         message = null;
         failed = false;
         try { await window.Nazo.reset(); } catch (e) { console.warn(e); failed = true; render(); }
