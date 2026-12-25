@@ -216,10 +216,12 @@
         <p id="mode-check-desc-ja" class="mode-check-desc-ja"></p>
         <p id="mode-check-desc-en" class="mode-check-desc-en"></p>
       </div>
-      <p id="mode-check-best" style="display: none"></p>
-      <button id="mode-check-best-replay" class="util-link mode-check-best-replay" style="display: none">
-        <span class="util-icon">▶</span><span>WATCH BEST</span>
-      </button>
+      <div id="mode-check-best-row" style="display: none">
+        <p id="mode-check-best"></p>
+        <button id="mode-check-best-replay" class="util-link mode-check-best-replay" disabled>
+          <span class="util-icon">▶</span><span>WATCH REPLAY</span>
+        </button>
+      </div>
       <div id="mode-check-buttons">
         <button class="menu-btn btn-primary" id="mode-check-start-btn" onclick="startGameFromModeCheck()">
           <span class="menu-btn-icon" id="mode-check-start-icon">▶</span>
@@ -1890,7 +1892,7 @@
   <script src="core/game_events.js?v=1"></script>
   <script src="core/replay.js?v=62"></script>
   <script src="core/dialog.js?v=4"></script>
-  <script src="core/particles.js?v=16"></script>
+  <script src="core/particles.js?v=17"></script>
   <script src="core/clear_fx.js?v=7"></script>
   <script src="app/manager.js?v=1"></script>
   <script src="config/settings.js?v=24"></script>

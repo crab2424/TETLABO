@@ -89,31 +89,30 @@
   line-height: 1.5;
 }
 
+/* BEST・RANK は左、WATCH REPLAY は右に固定した 1 行。値の長さが変わっても、ほかの位置は動かない */
+#mode-check-best-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: -8px 0;
+  padding: 0 4px 0 24px;
+  box-sizing: border-box;
+}
 #mode-check-best {
+  display: flex;
+  gap: 16px;
   font-family: "Orbitron", monospace;
   font-size: 12px;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
+  white-space: nowrap;
   color: var(--text-dim);
-  text-align: center;
-  margin: -4px 0 0;
+  margin: 0;
 }
 #mode-check-best strong {
   color: var(--accent3);
   font-weight: 700;
-}
-/* RANK 併記時: 区切り(·)を中央列に固定し、BEST は右寄せ・RANK は左寄せ。
-   RANK の文字数が「読み込み中」→「#12」と変わっても BEST の位置が動かない。 */
-#mode-check-best.has-rank {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  column-gap: 10px;
-  align-items: baseline;
-}
-#mode-check-best.has-rank .mcb-best {
-  text-align: right;
-}
-#mode-check-best.has-rank .mcb-rank {
-  text-align: left;
 }
 #mode-check-best .mcb-rank strong.is-loading {
   color: var(--text-dim);

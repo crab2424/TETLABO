@@ -993,10 +993,16 @@ body:has(#replay-result-overlay.active) .puyo-chain-text {
   cursor: default;
 }
 
-/* 準備画面: BEST の下の WATCH BEST */
+/* 準備画面: BEST の横の WATCH REPLAY。見られるリプレイが無いときは、薄くして残す */
 .mode-check-best-replay {
-  align-self: center;
-  margin-top: -6px;
+  flex: none;
+  letter-spacing: 1px;
+}
+.mode-check-best-replay:disabled {
+  opacity: 0.25;
+  color: var(--text-dim);
+  background: transparent;
+  cursor: default;
 }
 
 /* 枝（PLAY HERE から続けた試合）を親のリプレイにまとめた印（kind 'fork'）と、枝の行き来のボタン */

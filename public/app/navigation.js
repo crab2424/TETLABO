@@ -427,11 +427,13 @@ function goToModeCheck(modeId) {
 
 
 // モード確認画面に自己ベストを表示（記録対象外モードでは非表示）
+// 記録やリプレイが無くても欄は残す（有無で下のボタンの位置がずれないように）
 function renderModeCheckBest() {
+  const row = document.getElementById('mode-check-best-row');
   const el = document.getElementById('mode-check-best');
-  if (!el) return;
+  if (!row || !el) return;
   _modeCheckRankToken++; // 描画し直すたびに、読み込み中だった古い RANK 応答を無効化する
-  if (!window.Records) { el.style.display = 'none'; return; }
+  const token = ++_modeCheckBestReplayToken;
 
   const mode = currentGameMode || GAME_MODES.marathon;
   let key = null;
@@ -441,45 +443,35 @@ function renderModeCheckBest() {
   else if (mode.id === 'zone') key = 'zone:150';
   else if (mode.id === 'puyo') key = 'puyo';
 
-  _modeCheckBestReplayToken++;
-  const replayBtn0 = document.getElementById('mode-check-best-replay');
-  if (replayBtn0) replayBtn0.style.display = 'none';
-  if (!key) { el.style.display = 'none'; return; }
+  row.style.display = key && window.Records ? '' : 'none'; // 記録を取らないモードには出さない
+  if (!key || !window.Records) return;
   const record = window.Records.get(key);
-  if (!record) { el.style.display = 'none'; return; }
 
-  // BEST と RANK は別 span にする。RANK は応答が来るまで「読み込み中」を入れて最初から枠を確保し、
-  // 区切り(·)を grid の中央列に固定する（RANK の文字数が変わっても BEST の位置が動かない）。
-  // 要素ごと menu-enter で登場するので、RANK 欄も最初から一緒にアニメで出る。
+  // BEST と RANK は別 span にする。RANK は応答が来るまで「読み込み中」を入れて最初から枠を確保する
+  // （左詰めなので、RANK の文字数が変わっても BEST の位置は動かない）
   const showRank = window.Records.isRanked(key) && !!(window.Account && window.Account.me);
   el.textContent = '';
-  el.classList.toggle('has-rank', showRank);
-  el.append(_modeCheckBestPart('mcb-best', 'BEST', window.Records.format(key, record)));
+  el.append(_modeCheckBestPart('mcb-best', 'BEST', record ? window.Records.format(key, record) : '-'));
   if (showRank) {
-    const sep = document.createElement('span');
-    sep.className = 'mcb-sep';
-    sep.textContent = '·';
-    const rankPart = _modeCheckBestPart('mcb-rank', 'RANK', '読み込み中');
-    rankPart.querySelector('strong').classList.add('is-loading');
-    el.append(sep, rankPart);
+    const rankPart = _modeCheckBestPart('mcb-rank', 'RANK', record ? '読み込み中' : '-');
+    if (record) rankPart.querySelector('strong').classList.add('is-loading');
+    el.append(rankPart);
   }
-  el.style.display = '';
 
   // 最高記録のリプレイ（app/replays.js に残っていれば見られる）
   const replayBtn = document.getElementById('mode-check-best-replay');
   if (replayBtn) {
-    const rid = record.meta && record.meta.replayId;
-    replayBtn.style.display = 'none';
+    const rid = record && record.meta && record.meta.replayId;
+    replayBtn.disabled = true;
     if (rid && window.ReplayStore) {
-      const token = _modeCheckBestReplayToken; // 読み込み中に描き直されたら出さない
       window.ReplayStore.get(rid).then((it) => {
-        if (it && token === _modeCheckBestReplayToken) replayBtn.style.display = '';
+        if (it && token === _modeCheckBestReplayToken) replayBtn.disabled = false; // 読み込み中に描き直されたら古い返事は捨てる
       }).catch(() => {});
       replayBtn.onclick = () => window.ReplayManager.watchById(rid, 'mode-check');
     }
   }
 
-  if (showRank) _fetchModeCheckRank(key);
+  if (showRank && record) _fetchModeCheckRank(key);
 }
 
 function _modeCheckBestPart(cls, label, value) {
@@ -495,12 +487,12 @@ let _modeCheckRankToken = 0;
 let _modeCheckBestReplayToken = 0;
 async function _fetchModeCheckRank(key) {
   const token = ++_modeCheckRankToken;
-  let text = '—'; // 記録なし・通信失敗時も欄は残す（位置を動かさない）
+  let text = '-'; // 記録なし・通信失敗時も欄は残す（位置を動かさない）
   try {
     const res = await fetch(`/api/ranking/me?mode=${encodeURIComponent(key)}`, { credentials: 'same-origin' });
     const data = res.ok ? await res.json() : null;
     if (data && data.hasRecord && typeof data.rank === 'number') text = `#${data.rank}`;
-  } catch (e) { /* 失敗時は — */ }
+  } catch (e) { /* 失敗時は - */ }
   if (token !== _modeCheckRankToken) return; // 別モードへ切り替わっていたら古い結果は捨てる
   const valEl = document.querySelector('#mode-check-best .mcb-rank strong');
   if (!valEl) return;

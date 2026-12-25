@@ -587,7 +587,7 @@ ReplayManager.onBest = (key, record, prev) => {
     (async () => {
         if (prevId && prevId !== id) await set(prevId, false);
         if (!id) return;
-        // 自動保存 OFF でも最高記録のリプレイは残す（準備画面の WATCH BEST から見られるように）
+        // 自動保存 OFF でも最高記録のリプレイは残す（準備画面の WATCH REPLAY から見られるように）
         const d = ReplayManager.resultReplay;
         if (d && d.id === id) await replaySaveResultIfNeeded(d);
         else await replaySavePending;
