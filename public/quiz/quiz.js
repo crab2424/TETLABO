@@ -895,6 +895,7 @@ class QuizManager {
             game._stopLoop(); // 試合のループから抜ける
             game.state = 'gameover';
             game._stopTimer();
+            this._playPuyoEnding(game);
         } else {
             // テト停止
             if (game.timer) { clearInterval(game.timer); game.timer = null; }
@@ -912,8 +913,36 @@ class QuizManager {
         }
     }
 
+    // ─── ぷよ: 止めた後の描き足し ───────────────────
+    // _stopGame は盤面の更新の途中でループから抜けるので、そのままだと終わった瞬間の盤面（ALL CLEAR も）が
+    // 描かれず、消去エフェクトも途中で固まって残る。盤面・点数は動かさず、消去エフェクトと設置の振動が
+    // 終わるまで実時間で描く（リザルトへの予約とは別。destroy で止める）
+    _playPuyoEnding(game) {
+        this._stopPuyoEnding();
+        let last = performance.now();
+        const step = () => {
+            this._endingRaf = 0;
+            if (this.gameInstance !== game) return;
+            const now = performance.now();
+            const dt = Math.min(100, Math.max(0, now - last));
+            last = now;
+            game._animMs += dt;
+            game._stepVibAnims(dt);
+            game._render();
+            if ((game._fx && game._fx.active) || game.activeAnims.length) {
+                this._endingRaf = requestAnimationFrame(step);
+            }
+        };
+        this._endingRaf = requestAnimationFrame(step);
+    }
+
+    _stopPuyoEnding() {
+        if (this._endingRaf) { cancelAnimationFrame(this._endingRaf); this._endingRaf = 0; }
+    }
+
     // ─── 後片付け ─────────────────────────────────
     destroy() {
+        this._stopPuyoEnding();
         _hideQuizHoldBar();
         if (this.gameInstance) this._clearHiddenRules(this.gameInstance);
 
