@@ -1371,19 +1371,23 @@ function _setQuizHoldMessage(text, kind) {
     el.dataset.kind = kind || '';
 }
 
+let _quizHoldToken = 0; // 返事を待っている間にやり直されたら、前の回の帯は出さない
+const QUIZ_HOLD_WAIT_MS = 900;
+
 function _hideQuizHoldBar() {
+    _quizHoldToken++;
     document.getElementById('quiz-hold-bar')?.classList.remove('active');
     _showQuizStartText(null);
 }
 
-function _showQuizHoldBar(level, result) {
+// 一言・ページ・ボタンがばらばらに出ないよう、返事（level.onEnd）を待ってからまとめて出す。
+// 返事が遅いときは、ボタンだけ先に出して後から足す
+async function _showQuizHoldBar(level, result) {
     const bar = document.getElementById('quiz-hold-bar');
     if (!bar) return;
     _showQuizStartText(null);
-    if (result.goal) {
-        _setQuizHoldMessage('GOAL 達成', 'ok');
-        window.SeManager?.play('clear');
-    } else _setQuizHoldMessage(result.over ? '置ききれなかった' : result.goal === false ? 'GOAL に届かなかった' : '', '');
+    if (result.goal) _setQuizHoldMessage('GOAL 達成', 'ok');
+    else _setQuizHoldMessage(result.over ? '置ききれなかった' : result.goal === false ? 'GOAL に届かなかった' : '', '');
     const extra = document.getElementById('quiz-hold-extra');
     extra.textContent = '';
     document.getElementById('quiz-hold-retry').onclick = () => startQuizLevel(level);
@@ -1394,19 +1398,19 @@ function _showQuizHoldBar(level, result) {
         if (typeof level.onBack === 'function') level.onBack();
         else handlePauseAction('quiz-levelselect');
     };
-    bar.classList.add('active');
-    if (typeof level.onEnd !== 'function') return;
-    // 返事が来るまでにやり直されていたら、前の回の一言は出さない
-    const manager = window._quizManager;
-    Promise.resolve(level.onEnd(result)).then(res => {
-        if (!res || window._quizManager !== manager || !manager.isFailed) return;
+    if (result.goal) window.SeManager?.play('clear');
+    const token = ++_quizHoldToken;
+    const reply = Promise.resolve(level.onEnd?.(result)).catch(e => { console.error(e); return null; }).then(res => {
+        if (!res || token !== _quizHoldToken) return;
         if (res.message) _setQuizHoldMessage(res.message, res.kind);
         if (res.extra) extra.append(res.extra);
-        if (res.kind === 'ok') {
-            window.SeManager?.play('clear');
-            window.FocusNav?.restoreFocus('quiz-hold-back');
-        }
-    }).catch(e => console.error(e));
+        if (res.kind !== 'ok') return;
+        if (!result.goal) window.SeManager?.play('clear');
+        if (bar.classList.contains('active')) window.FocusNav?.restoreFocus('quiz-hold-back');
+    });
+    await Promise.race([reply, new Promise(resolve => setTimeout(resolve, QUIZ_HOLD_WAIT_MS))]);
+    // 帯を開くときの初めのボタンは、一言の種類で決まる（app/focus_nav.js）
+    if (token === _quizHoldToken) bar.classList.add('active');
 }
 
 // ─── QUIZプレビュー表示・待機機能（追加） ────────────────

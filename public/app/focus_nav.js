@@ -1081,6 +1081,25 @@
     return best;
   }
 
+  // 左右のカラムごとに上下へ移動する（視覚配置の行で混ぜない）。
+  //   各カラムの端から更に上下へ進むと、もう一方のカラムへ移る（左 → 右 → 左…と一周する）。
+  //   左カラムで → は右カラムの同じ高さへ。右カラムは ←/→ が値変更なので横移動は入れない。
+  function checkColumnMove2D(dir, cur, items){
+    const colOf = (it) => it.el.closest('.check-col-info') ? 'left' : 'right';
+    const col = colOf(items[cur]);
+    const idxs = items.map((it, i) => i).filter(i => colOf(items[i]) === col);
+    if (dir === 'up' || dir === 'down') {
+      const p = idxs.indexOf(cur);
+      const q = p + (dir === 'down' ? 1 : -1);
+      if (q >= 0 && q < idxs.length) return idxs[q];
+      const other = items.map((it, i) => i).filter(i => colOf(items[i]) !== col);
+      if (!other.length) return idxs[(q + idxs.length) % idxs.length];
+      return dir === 'down' ? other[0] : other[other.length - 1];
+    }
+    if (dir === 'right' && col === 'left') return checkPageMove2D(dir, cur, items);
+    return cur;
+  }
+
   register('mode-check', {
     getItems: () => {
       const optAnchor = document.getElementById('mode-check-options');
@@ -1091,11 +1110,13 @@
         if (it) { it.scrollAnchor = optAnchor; items.push(it); }
       });
       $$('#mode-check-options > button').forEach(b => items.push({ el: b, scrollAnchor: optAnchor }));
+      $$('#mode-check-page .nazo-decor button:not(:disabled)').forEach(el => items.push({ el, key: 'nazo-tap', scrollAnchor: optAnchor }));
       items.push(...withAnchor($$('#mode-check-buttons button'), btnAnchor));
       return items;
     },
     initialIndex: (els) => els.findIndex(b => b && b.id === 'mode-check-start-btn'),
-    onMove2D: checkPageMove2D,
+    // 右カラムにボタンの枠が足されているときは、列ごとに動く（START と行き来させない）
+    onMove2D: (dir, cur, items) => (items.some(it => it.key === 'nazo-tap') ? checkColumnMove2D : checkPageMove2D)(dir, cur, items),
   });
 
   register('versus-check', {
@@ -1119,24 +1140,7 @@
       return items;
     },
     initialIndex: (els) => els.findIndex(b => b && b.id === 'versus-check-start-btn'),
-    // 左右のカラムごとに上下へ移動する（視覚配置の行で混ぜない）。
-    //   各カラムの端から更に上下へ進むと、もう一方のカラムへ移る（左 → 右 → 左…と一周する）。
-    //   左カラムで → は右カラムの同じ高さへ。右カラムは ←/→ が値変更なので横移動は入れない。
-    onMove2D: (dir, cur, items) => {
-      const colOf = (it) => it.el.closest('.check-col-info') ? 'left' : 'right';
-      const col = colOf(items[cur]);
-      const idxs = items.map((it, i) => i).filter(i => colOf(items[i]) === col);
-      if (dir === 'up' || dir === 'down') {
-        const p = idxs.indexOf(cur);
-        const q = p + (dir === 'down' ? 1 : -1);
-        if (q >= 0 && q < idxs.length) return idxs[q];
-        const other = items.map((it, i) => i).filter(i => colOf(items[i]) !== col);
-        if (!other.length) return idxs[(q + idxs.length) % idxs.length];
-        return dir === 'down' ? other[0] : other[other.length - 1];
-      }
-      if (dir === 'right' && col === 'left') return checkPageMove2D(dir, cur, items);
-      return cur;
-    },
+    onMove2D: checkColumnMove2D,
   });
 
   register('vs-settings', {

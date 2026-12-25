@@ -280,7 +280,7 @@ window.Nazo = (() => {
     function _context() {
         return {
             mode: currentGameMode?.id, battle: versusBattle, playerRule: versusPlayerRule,
-            cpuRule: versusCpuRule, cpuLevel: selectedCpuLevel,
+            cpuRule: versusCpuRule, cpuLevel: selectedCpuLevel, testRule, testOpponent,
         };
     }
 
@@ -437,6 +437,8 @@ window.Nazo = (() => {
     }
 
     // ─── メニューのボタン ──────────────────────────
+    let menuShownAt = 0; // メインメニューを出した時刻
+
     function _renderMenu() {
         const btn = document.getElementById('main-menu-nazo-btn');
         if (!btn) return;
@@ -447,7 +449,8 @@ window.Nazo = (() => {
         btn.querySelector('.mode-btn-label').textContent = menu.label;
         btn.querySelector('.mode-btn-desc').textContent = menu.desc;
         btn.classList.toggle('has-news', !!_owner().unread);
-        if (wasHidden && typeof replayMenuEnter === 'function') replayMenuEnter(btn);
+        // 遅れて届いたときも、ほかの項目の登場順（core/particles.js の delay 6）を追い越さない
+        if (wasHidden) window.replayMenuEnter?.(btn, Math.max(0, 6 - (performance.now() - menuShownAt) / 80));
     }
 
     /** /api/me の返事に添えられた項目（公開していなければ null、分からなければ undefined = 今の表示を保つ） */
@@ -464,6 +467,7 @@ window.Nazo = (() => {
 
     /** ページを移ったとき（app/navigation.js） */
     function onSwitchPage(pageId) {
+        if (pageId === 'main-menu') menuShownAt = performance.now();
         const o = _owner();
         _applyLogo(logo); // CREDITS は開くときに初めて読み込まれる
         taps = { k: null, list: [], note: '' };
@@ -494,7 +498,7 @@ window.Nazo = (() => {
 
     function boot() {
         const o = _owner();
-        if (o.opened && o.state) _applyLogo(o.state.logo);
+        if (o.opened && o.state) _publish();
     }
 
     return {

@@ -368,15 +368,17 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px 14px;
-  overflow-y: auto;
+  overflow: hidden auto;
   background: rgba(10, 10, 15, 0.88);
   border-bottom: 1px solid var(--field-border);
 }
 #quiz-hold-bar.active {
   display: flex;
-  animation: pageFade 0.3s ease-out both;
+  animation: pageFade 0.25s ease-out both;
 }
+/* 一言は印を押すように、ページは巻紙を開くように出す。続けて出るので、1 つの動きに見える */
 #quiz-hold-message {
+  animation: quizHoldStamp 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) 0.06s backwards;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.6;
@@ -394,11 +396,28 @@
   color: #f5c542;
 }
 #quiz-hold-extra {
-  animation: pageFade 0.6s ease-out 0.5s both;
+  animation: quizHoldUnroll 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) 0.16s backwards;
+}
+@keyframes quizHoldStamp {
+  from { opacity: 0; transform: scale(1.35); filter: blur(3px); }
+}
+@keyframes quizHoldUnroll {
+  from { opacity: 0; clip-path: inset(0 0 100% 0); }
+  30% { opacity: 1; }
+  to { clip-path: inset(0); }
 }
 #quiz-hold-buttons {
+  animation: pageFade 0.3s ease-out 0.24s backwards;
   display: flex;
   gap: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #quiz-hold-bar.active,
+  #quiz-hold-message,
+  #quiz-hold-extra,
+  #quiz-hold-buttons {
+    animation: none;
+  }
 }
 #quiz-hold-buttons .menu-btn {
   flex: 1;

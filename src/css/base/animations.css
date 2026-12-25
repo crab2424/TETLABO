@@ -225,9 +225,11 @@ body::after {
 @keyframes menuEnter {
     0% {
         opacity: 0;
+        pointer-events: none; /* 順番が来るまで、下にあるカーソルに反応させない */
         transform: translateY(18px) scale(0.96);
         filter: blur(2px);
     }
+    1% { pointer-events: auto; }
     60% {
         opacity: 1;
         filter: blur(0px);
@@ -254,9 +256,11 @@ body::after {
 @keyframes menuEnterDim {
     0% {
         opacity: 0;
+        pointer-events: none; /* 順番が来るまで、下にあるカーソルに反応させない */
         transform: translateY(18px) scale(0.96);
         filter: blur(2px);
     }
+    1% { pointer-events: auto; }
     60% {
         opacity: 0.6;
         filter: blur(0px);

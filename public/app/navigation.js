@@ -650,6 +650,7 @@ function renderModeCheck() {
           btn.onclick = () => {
             set(lv);
             toggle.querySelectorAll('.opt-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === lv));
+            window.Nazo?.decorate();
           };
           toggle.appendChild(btn);
         }
@@ -741,6 +742,7 @@ function renderModeCheck() {
     }
   }
 
+  window.Nazo?.decorate(); // 選んでいるルール・LEVEL に合わせて足すもの（nazo/nazo.js）
 }
 
 function _applyModePauseSelectStyle(btn) {
@@ -1377,6 +1379,7 @@ function handlePauseAction(action) {
       if (playerSide) testPlayerCpuLevel = lv; else { selectedCpuLevel = lv; saveCpuLevel(); }
       const t = document.getElementById(id);
       if (t) t.querySelectorAll('.opt-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === lv));
+      window.Nazo?.decorate();
     }
     window.SeManager?.play('menu_decide');
   }
