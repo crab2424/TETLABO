@@ -24,6 +24,10 @@ let _isQuizLevelsLoaded = false;
 //   startText               始めたときに盤面の上に出す一言
 //   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
 //   solved                  解いた印を付ける
+//   onQuit(result)          1 手以上置いてから、終わる前にやめた・やり直したときに呼ぶ（result は onEnd と同じ）
+//   guide                   次に置く場所を薄く光らせる（テトのみ）。[1 手目の段, 2 手目の段, …] で、段は上から
+//                           10 文字（#=ブロック、*=置く所）。盤面が * 以外と同じときだけ出す
+//   dim                     onEnd の返事が ok のとき、暗くするブロックの字（盤面に残った形を読みやすくする）
 //   onEnd(result)           終わったときに呼ぶ。result = { rule, count, next, rows, over, goal }（goal = 目標に届いたか。目標が無ければ undefined）
 //                           返り値 { message, kind, extra }（extra は一言の下に出す要素）
 let QUIZ_HIDDEN = [];
@@ -186,6 +190,7 @@ class QuizManager {
         // ★ 追加：secureMino フック中の popMino 呼び出しによる弾切れ判定を遅延させるフラグ
         this._isSecuring      = false;
         this._failedByDummy   = false;
+        this._placed          = 0; // 置いた数（番号の付かない問題の onQuit 用）
     }
 
     // ─── ダミーミノの生成（テト用、完全に描画されない透明なミノ） ─────
@@ -239,6 +244,37 @@ class QuizManager {
         delete game.practiceFallMs;
         if (game.gravityDisabled) game.gravityDisabled = false;
         this._noGravityApplied = false;
+    }
+
+    // ─── 次に置く場所の案内（level.guide） ─────────────
+    // 手順どおりに進んでいるときだけ、今の盤面に合う 1 手ぶんを出す
+    refreshGuide() {
+        if (this.currentLevel?.rule !== 'tet') return;
+        const same = (rows) => {
+            const list = rows.map(r => r.replace(/[^.]/g, '#'));
+            while (list.length && /^\.*$/.test(list[0])) list.shift();
+            return list.join('/');
+        };
+        const now = same(quizBoardRows(this.gameInstance, 'tet'));
+        const rows = this.isFailed ? null : (this.currentLevel.guide || []).find(g => same(g.map(r => r.replaceAll('*', '.'))) === now);
+        _paintQuizCells('is-guide', rows ? _quizCellsOf(rows, '*', ROWS_COUNT) : []);
+    }
+
+    // ─── 番号の付かない問題の結果（onEnd・onQuit に渡す） ─────────
+    _hiddenResult(over, goal) {
+        const level = this.currentLevel;
+        const game = this.gameInstance;
+        const tet = level.rule === 'tet';
+        return {
+            rule: level.rule,
+            count: tet ? game.lines : game.chainMax,
+            next: tet
+                ? level.nextPieces.map(t => _QUIZ_NEXT_CHARS[t]).join('')
+                : level.nextPuyoPairs.map(p => p.map(c => _QUIZ_PUYO_CHARS[c]).join('')).join(','),
+            rows: quizBoardRows(game, level.rule),
+            over,
+            goal: level.clearCondition.type === 'none' ? undefined : goal,
+        };
     }
 
     // ─── テト用初期化 ─────────────────────────
@@ -334,6 +370,7 @@ class QuizManager {
 
             // ★追加：処理中フラグを解除
             self._isSecuring = false;
+            self._placed++;
 
             // ── ラップ後：消去ライン数は field.checkLine() が内部で変えた game.lines から逆算 ──
             // secureMino 実行前の lines は self._preLines に保存しておく
@@ -411,6 +448,7 @@ class QuizManager {
             this._cancelLockTimer();
             this.startGravity();
             this._lockSpawnCheck(); // 出現した瞬間に接地を見る（tet/board.js）
+            self.refreshGuide();
         }.bind(game);
 
         // NEXT の補充（popMino と先行ホールドの両方から呼ばれる）
@@ -869,20 +907,8 @@ class QuizManager {
     _onHiddenEnd(over = false, goal = false) {
         this.isFailed = true; // 二重に終わらせない・やり直しのフックを終わった扱いにする
         this._stopGame();
-        const level = this.currentLevel;
-        const game = this.gameInstance;
-        const tet = level.rule === 'tet';
-        const result = {
-            rule: level.rule,
-            count: tet ? game.lines : game.chainMax,
-            next: tet
-                ? level.nextPieces.map(t => _QUIZ_NEXT_CHARS[t]).join('')
-                : level.nextPuyoPairs.map(p => p.map(c => _QUIZ_PUYO_CHARS[c]).join('')).join(','),
-            rows: quizBoardRows(game, level.rule),
-            over,
-            goal: level.clearCondition.type === 'none' ? undefined : goal,
-        };
-        _showQuizHoldBar(level, result);
+        this.refreshGuide();
+        _showQuizHoldBar(this.currentLevel, this._hiddenResult(over, goal));
     }
 
     // ─── ゲームインスタンスの停止 ─────────────────
@@ -944,6 +970,8 @@ class QuizManager {
     destroy() {
         this._stopPuyoEnding();
         _hideQuizHoldBar();
+        if (this.currentLevel?.onQuit && this._placed && !this.isFailed) this.currentLevel.onQuit(this._hiddenResult(false, false));
+        document.querySelectorAll('.quiz-cells').forEach(e => e.remove());
         if (this.gameInstance) this._clearHiddenRules(this.gameInstance);
 
         // リザルトへの予約と終了演出（CLEAR!/FAILED...）を取り消す。残すと、やり直した後で
@@ -1365,6 +1393,7 @@ async function startQuizLevel(levelData) {
         if (typeof tg.drawAll === 'function') tg.drawAll();
         if (typeof tg.drawNext === 'function') tg.drawNext();
         if (typeof tg.drawHold === 'function') tg.drawHold();
+        manager.refreshGuide();
 
         // ★ 変更: カウントダウン開始前に入力待機（プレビューモード）を挟む
         _waitForStartInput(() => {
@@ -1375,6 +1404,32 @@ async function startQuizLevel(levelData) {
             }, null);
         });
     }
+}
+
+// ─── 盤面のマスに重ねる層（置く場所の案内・残った形の強調） ─────────
+// 盤面の描き方には手を入れず、キャンバスの枠の内側に、盤面と同じ割合の枠を重ねる
+function _quizCellsOf(rows, ch, totalRows) {
+    return rows.flatMap((row, i) => [...row].flatMap((c, x) => (c === ch ? [[x, totalRows - rows.length + i]] : [])));
+}
+
+function _paintQuizCells(cls, cells) {
+    document.querySelectorAll('.quiz-cells.' + cls).forEach(e => e.remove());
+    const puyo = currentQuizLevel?.rule === 'puyo';
+    const canvas = document.getElementById(puyo ? 'puyo-main-canvas' : 'main-canvas');
+    if (!cells.length || !canvas) return;
+    const cols = puyo ? PConfig.cols : COLS_COUNT;
+    const rows = puyo ? PConfig.rows : ROWS_COUNT + VISIBLE_EXTRA_ROW_RATIO;
+    const layer = document.createElement('div');
+    layer.className = 'quiz-cells ' + cls;
+    layer.style.cssText = `left:${canvas.offsetLeft + canvas.clientLeft}px;top:${canvas.offsetTop + canvas.clientTop}px;`
+        + `width:${canvas.clientWidth}px;height:${canvas.clientHeight}px`;
+    for (const [x, y] of cells) {
+        const cell = document.createElement('i');
+        cell.style.cssText = `left:${100 * x / cols}%;top:${100 * (y + (puyo ? 0 : VISIBLE_EXTRA_ROW_RATIO)) / rows}%;`
+            + `width:${100 / cols}%;height:${100 / rows}%`;
+        layer.append(cell);
+    }
+    canvas.after(layer);
 }
 
 // ─── 番号の付かない問題の帯（盤面を残したまま、盤面の上のほうに一言とボタンを重ねる） ─────────
@@ -1434,6 +1489,7 @@ async function _showQuizHoldBar(level, result) {
         if (res.message) _setQuizHoldMessage(res.message, res.kind);
         if (res.extra) extra.append(res.extra);
         if (res.kind !== 'ok') return;
+        if (level.dim) _paintQuizCells('is-dim', _quizCellsOf(result.rows, level.dim, level.rule === 'puyo' ? PConfig.rows : ROWS_COUNT));
         if (!result.goal) window.SeManager?.play('clear');
         if (bar.classList.contains('active')) window.FocusNav?.restoreFocus('quiz-hold-back');
     });

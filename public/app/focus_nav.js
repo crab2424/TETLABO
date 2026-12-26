@@ -1414,6 +1414,10 @@
         if (dir === 'down') return nearest(inPane.filter(i => rect(i).top >= r.bottom - 1), i => Math.round(rect(i).top)) ?? (inList.length ? cur : back);
         const side = inPane.filter(i => i !== cur && rect(i).top < r.bottom && rect(i).bottom > r.top
           && (dir === 'right' ? rect(i).left >= r.right - 1 : rect(i).right <= r.left + 1));
+        // 縦に積んだ段の横のボタンへは、どの段からでも → で移る
+        if (dir === 'right' && !side.length && el.closest('.nazo-pile')) {
+          return inPane.find(i => items[i].el.closest('.nazo-stack-side')) ?? cur;
+        }
         return (dir === 'right' ? side[0] : side[side.length - 1]) ?? (dir === 'left' ? picked ?? cur : cur);
       }
       // 下のボタン

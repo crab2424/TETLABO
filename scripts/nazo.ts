@@ -25,7 +25,7 @@ interface Source extends Omit<NazoItem, "level"> {
   /** 作者用の名前（ファイル名と同じ）。外には出さない */
   doc: string;
   /** 盤面は文字の段（rows）と NEXT の文字（next）で書く */
-  level?: { rule: "tet" | "puyo"; rows?: string[]; next: string[]; [key: string]: unknown };
+  level?: { rule: "tet" | "puyo"; step?: number; rows?: string[]; next: string[]; [key: string]: unknown };
   /** [送る文字列, 期待する結果, 何段目か（省略時 0）] */
   tests: [string, "ok" | "near" | "ng" | "none", number?][];
 }
@@ -90,26 +90,36 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
     if (!k) fail(`${where}: 「${doc}」という問題が無い`);
     return k ?? "";
   };
+  const timed = <T extends Timed>(list: T[], where: string): T[] =>
+    list.map((x) => ({
+      ...x,
+      ...(x.need && { need: x.need.map((d) => toK(d, where)) }),
+      ...(x.until && { until: x.until.map((d) => toK(d, where)) }),
+    }));
   const items = sources.map((src) => {
     const { doc, tests: _tests, level: _level, ...rest } = src;
     delete (rest as { sort?: number }).sort;
-    const timed = <T extends Timed>(list: T[]): T[] =>
-      list.map((x) => ({
-        ...x,
-        ...(x.need && { need: x.need.map((d) => toK(d, doc)) }),
-        ...(x.until && { until: x.until.map((d) => toK(d, doc)) }),
-      }));
     return {
       ...rest,
-      blocks: timed(src.blocks),
-      decor: src.decor && timed(src.decor),
-      page: src.page && { ...src.page, blocks: timed(src.page.blocks) },
+      blocks: timed(src.blocks, doc),
+      decor: src.decor && timed(src.decor, doc),
+      page: src.page && { ...src.page, blocks: timed(src.page.blocks, doc) },
       requires: src.requires.map((d) => toK(d, doc)),
       level: toLevel(src),
     } as NazoItem;
   });
   const meta = readJson<NazoMeta>("_meta.json");
-  return { meta: { ...meta, entry: toK(meta.entry, "_meta"), last: meta.last && toK(meta.last, "_meta") }, items, sources };
+  return {
+    meta: {
+      ...meta,
+      entry: toK(meta.entry, "_meta"),
+      last: meta.last && toK(meta.last, "_meta"),
+      stamp: meta.stamp && timed(meta.stamp, "_meta"),
+      tail: meta.tail && timed(meta.tail, "_meta"),
+    },
+    items,
+    sources,
+  };
 }
 
 // ── 検査 ────────────────────────────────────────────────────────────────
@@ -147,6 +157,14 @@ function check({ items, sources }: ReturnType<typeof build>) {
         const n = text.split(`class="${value.slice(1)}">${str.slice(5)}<`).length - 1;
         if (n !== 1) fail(`${src.doc}: 正解の値が ${n} か所にある`);
       }
+    }
+    // 段を積む問題: 段はほかの問題のページの隅と同じか。正しい並びが、始まる盤面と同じか
+    for (const b of src.blocks.filter((x) => x.t === "stack")) {
+      const strips = [...(b.v as string[])].sort().join();
+      const corners = sources.flatMap((s) => s.page?.corner ?? []);
+      if (strips !== corners.filter((c) => c.length === 6).sort().join()) fail(`${src.doc}: 積む段が、ページの隅の色と合わない`);
+      if (!corners.includes(b.rest as string)) fail(`${src.doc}: 残りの 1 組が、ページの隅の色と合わない`);
+      if (src.steps[0].answers[0] !== `tiles:${src.level?.rows?.join()}`) fail(`${src.doc}: 正しい並びと、始まる盤面が違う`);
     }
     if (src.hints.length !== 3) fail(`${src.doc}: ヒントが 3 段でない`);
     if (!src.tests?.some(([, want]) => want === "ok")) fail(`${src.doc}: 正解になる tests が無い`);

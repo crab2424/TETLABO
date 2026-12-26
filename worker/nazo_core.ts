@@ -17,8 +17,8 @@ export interface Timed {
 export interface NazoStep {
   /** 正解。matchAnswer の書き方（`*`＝何でも、`|`＝どちらか）。公開後は消さずに足すだけにする */
   answers: string[];
-  /** 惜しい答えと、そのときの一言 */
-  near?: { m: string; say: string }[];
+  /** 惜しい答えと、そのときの一言。guide＝この惜しい答えが after 回続いたら、一言を say に替えて v（置く場所。形は quiz.js の guide）を渡す */
+  near?: { m: string; say: string; guide?: { after: number; say?: string; v: string[][] } }[];
   /** 盤面の見方。mask＝どのブロックかを見ない / trim＝左右の空の列を切る */
   view?: ("mask" | "trim")[];
   /** 外れたときの一言（無ければ画面の決まり文句） */
@@ -46,9 +46,14 @@ export interface NazoDecor extends Timed {
   blocks: Block[];
 }
 
+/** 文だけなら初めから、{ v, step } なら自身の段がその数だけ解けてから開ける（step は後ろほど大きくする） */
+export type NazoHint = string | { v: string; step: number };
+
 export interface NazoItem {
   k: string;
   chapter: number;
+  /** 一覧の見出し（無ければ「CHAPTER 番号」） */
+  chapterName?: string;
   /** 全部解けていれば開く */
   requires: string[];
   title: string;
@@ -56,18 +61,18 @@ export interface NazoItem {
   steps: NazoStep[];
   /** 端末に送ってほしい通知の種類（start / goal / end。enter＝その問題の盤面を始めた） */
   listen?: string[];
-  /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN */
-  level?: { rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
+  /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN。step を書くと、その段が解けるまで送らない */
+  level?: { step?: number; rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
   decor?: NazoDecor[];
   /** 解いた後は送らない */
   pick?: NazoPick;
-  hints: string[];
+  hints: NazoHint[];
   /** 正解したときの短い知らせ */
   say?: string;
   /** 外れた後、次に送れるまでの時間 */
   waitMs?: number;
   /** 解いた後にだけ返す */
-  page?: { title: string; blocks: Block[]; corner?: string };
+  page?: { title: string; blocks: Block[]; corner?: string; brief?: number };
 }
 
 export interface NazoMenu {
@@ -86,7 +91,7 @@ export interface NazoMeta {
   last?: string;
   /** last を解くまでのロゴの見た目（文字と濃さの組）。echo は最初の 1 問を解くまで一緒に反応させるメニューのボタン */
   logo?: { runs: [string, number][]; echo?: string };
-  /** 解いた問題のページに押す印 */
+  /** 解いた問題のページに押す印（need / until を書ける） */
   stamp?: Block[];
   /** 今読める問題を全部解いたときに出す */
   tail?: Block[];
@@ -158,7 +163,8 @@ export function matchAnswer(pattern: string, actual: string, view: readonly stri
   });
 }
 
-export type Verdict = { r: "ok" | "near" | "ng" | "none"; say?: string };
+type Near = NonNullable<NazoStep["near"]>[number];
+export type Verdict = { r: "ok" | "near" | "ng" | "none"; say?: string; guide?: Near["guide"] };
 
 // 普段の遊びと区別できない行動。外れても何も言わない
 const SILENT_KINDS = ["start", "goal", "end", "enter"];
@@ -166,7 +172,7 @@ const SILENT_KINDS = ["start", "goal", "end", "enter"];
 export function judgeStep(step: NazoStep, actual: string): Verdict {
   if (step.answers.some((m) => matchAnswer(m, actual, step.view))) return { r: "ok" };
   const near = step.near?.find((n) => matchAnswer(n.m, actual, step.view));
-  if (near) return { r: "near", say: near.say };
+  if (near) return { r: "near", say: near.say, guide: near.guide };
   const kind = kindOf(actual);
   if (SILENT_KINDS.includes(kind) || !step.answers.some((m) => kindOf(m) === kind)) return { r: "none" };
   return { r: "ng", say: step.ng };
@@ -215,6 +221,11 @@ function onTime<T extends Timed>(list: readonly T[], p: Progress, done: number):
     .map(({ need: _need, until: _until, step: _step, ...rest }) => rest);
 }
 
+/** 今の段で開けるヒント */
+export function openHints(it: NazoItem, step: number): string[] {
+  return it.hints.filter((h) => typeof h === "string" || step >= h.step).map((h) => (typeof h === "string" ? h : h.v));
+}
+
 /** 順に見つけるものは、次の 1 つまで。解いた後は全部 */
 export function foundDecor(it: NazoItem, p: Progress): NazoDecor[] {
   const seen = p.seen.get(it.k) ?? [];
@@ -245,18 +256,20 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
       const solved = p.solved.has(it.k);
       const step = p.steps.get(it.k) ?? 0;
       let level;
-      if (it.level) {
+      if (it.level && step >= (it.level.step ?? 0)) {
+        const { step: _step, ...rest } = it.level;
         const num = it.level.num ?? levelNumber(items, it);
-        level = { ...it.level, num, label: it.level.label ?? `NAZO ${num}` };
+        level = { ...rest, num, label: it.level.label ?? `NAZO ${num}` };
       }
       return {
         k: it.k,
         chapter: it.chapter,
+        chapterName: it.chapterName,
         title: it.title,
         solved,
         step,
         blocks: onTime(it.blocks, p, step),
-        hints: it.hints.length,
+        hints: openHints(it, step).length,
         listen: solved ? [] : (it.listen ?? []),
         level,
         decor: it.decor && onTime(foundDecor(it, p), p, step),
@@ -265,8 +278,8 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
       };
     }),
     logo: meta.last && p.solved.has(meta.last) ? undefined : meta.logo && { ...meta.logo, echo: unlocked ? undefined : meta.logo.echo },
-    stamp: unlocked ? meta.stamp : undefined,
-    tail: visible.every((it) => p.solved.has(it.k)) ? meta.tail : undefined,
+    stamp: unlocked && meta.stamp ? onTime(meta.stamp, p, 0) : undefined,
+    tail: visible.every((it) => p.solved.has(it.k)) && meta.tail ? onTime(meta.tail, p, 0) : undefined,
   };
 }
 

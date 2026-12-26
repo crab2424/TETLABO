@@ -3,10 +3,16 @@
 //
 // サーバーから届いた「部品の並び」を上から描く。HTML は受け取らず、文字は必ず文字として入れる。
 //   text  … { v } または { runs: [[文字, 濃さ 0〜1], …] }、big / center
-//   cells … { rows, rule: 'tet'|'puyo', size }  マス目の絵（文字は quiz.js の盤面と同じ）
+//   cells … { rows, rule: 'tet'|'puyo', size, dim, from }  マス目の絵（文字は quiz.js の盤面と同じ）。
+//           dim＝暗くする文字 / from＝初めに見せて、rows へ入れ替わる絵（下と左をそろえる）
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>' | '?'（読めない札）| '='＋文字] }
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
 //   fill … { rows: [[見出し, [札 | '' = 空き, …]], …], cols: [列の見出し], v: 選べる札 }  空き 1 つに札をはめる。答えは tiles:<札>
+//   stack … { v: ぷよの段の並び（上から）, rest, restLabel }  縦に並べ替える段。答えは tiles:<段>,<段>,…。
+//           1 段目が解けたら、並びは動かせなくなる。rest は横に見せておくだけの組
+//   swap … { v: ミノの文字の並び, rows: 始まる盤面 }  1 枚だけ替えられる NEXT。替えた並びで、その問題の盤面を始める
+//   level … { label }  その問題の盤面を始めるボタン
+//   roster … { rows: [[見出し, 文字, 文字], …] }  見出し付きの札の表。文字の代わりに '@me' と書くと、遊んでいる人の名前
 //   people … { v: [[文字, 一言], …] }  人の一覧
 //   input … 言葉の答えの入力欄（文字数は出さない）
 //
@@ -34,6 +40,7 @@ window.NazoPage = (() => {
     const filled = {};    // k → 空きにはめた札
     let drafts = {};      // k → 入力欄の書きかけ（描き直しても、ほかの問題を見て戻っても消さない）
     const arranged = {};  // k → { v: 札の今の並び, held: 選んでいる番号 | null }
+    const swapped = {};   // k → { at: 替えた番号, to: 替えた後のミノ, held: 選んでいる番号 | null }
 
     const $ = id => document.getElementById(id);
 
@@ -53,7 +60,12 @@ window.NazoPage = (() => {
     }
 
     // ─── 部品 ────────────────────────────────────
-    function cells(rows, { rule = 'tet', size = 20 } = {}) {
+    function cells(rows, { rule = 'tet', size = 20, dim = '', from } = {}) {
+        if (from) {
+            const pair = el('div', 'nazo-morph');
+            pair.append(cells(from, { rule, size }), cells(rows, { rule, size, dim }));
+            return pair;
+        }
         const box = el('div', 'nazo-cells');
         const width = Math.max(...rows.map(r => r.length));
         box.style.gridTemplateColumns = `repeat(${width}, ${size}px)`;
@@ -65,6 +77,7 @@ window.NazoPage = (() => {
                 if (n >= 0) {
                     const path = rule === 'puyo' ? `assets/images/p_images/puyo/puyo-${n}.png` : `assets/images/t_images/block-${n}.png`;
                     cell.style.backgroundImage = `url("${assetUrl(path)}")`;
+                    if (dim.includes(row[x])) cell.className = 'is-dim';
                 }
                 box.append(cell);
             }
@@ -109,26 +122,26 @@ window.NazoPage = (() => {
             return list;
         }
         if (b.t === 'fill') return fillForm(b, item);
+        if (b.t === 'stack') return stackForm(b, item);
+        if (b.t === 'swap') return swapForm(b, item);
+        if (b.t === 'level') return item && startButton(item.k, null, b.label);
+        if (b.t === 'roster') return roster(b);
         if (b.t === 'arrange') return item && !item.solved ? arrangeForm(b, item) : block({ t: 'tiles', v: b.v }, null);
         if (b.t === 'input') return item && !item.solved ? answerForm(b, item) : null;
         return null;
     }
 
-    // ─── 並べ替えて回す札 ────────────────────────────
-    // 札を選んで別の札を選ぶと入れ替わる（マウスは引きずっても入れ替わる）。TURN は選んでいる札を右へ回す
-    function arrangeForm(b, item) {
-        const st = (arranged[item.k] ||= { v: [...b.v], held: null });
-        const box = el('div', 'nazo-arrange');
-        const row = el('div', 'nazo-tiles');
+    // 選んで別の 1 つを選ぶと入れ替わるボタンの並び（st = { v, held }）
+    function swapButtons(st, draw) {
         const swap = (i, j) => {
             [st.v[i], st.v[j]] = [st.v[j], st.v[i]];
             st.held = null;
             message = null;
             render('tile:' + j);
         };
-        st.v.forEach((name, i) => {
+        return st.v.map((name, i) => {
             const t = el('button', 'nazo-tile-btn');
-            t.append(tile(name));
+            t.append(draw(name));
             t.classList.toggle('is-held', st.held === i);
             t.setAttribute('aria-pressed', String(st.held === i));
             t.dataset.navKey = 'tile:' + i;
@@ -145,8 +158,102 @@ window.NazoPage = (() => {
                 const from = Number(e.dataTransfer.getData('text/plain'));
                 if (Number.isInteger(from) && from !== i && st.v[from]) swap(from, i);
             };
+            return t;
+        });
+    }
+
+    // ─── 縦に積む段 ───────────────────────────────
+    function stackForm(b, item) {
+        const open = !!item && !item.solved && item.step === 0;
+        const done = item && !open ? window.Nazo.solvedWith(item.k, 0).slice('tiles:'.length).split(',') : null;
+        const st = open ? (arranged[item.k] ||= { v: [...b.v], held: null }) : { v: done || b.v, held: null };
+        const strip = row => cells([row], { rule: 'puyo', size: 21 });
+        const box = el('div', 'nazo-stack');
+        const pile = el('div', 'nazo-pile');
+        pile.append(...(open ? swapButtons(st, strip) : st.v.map(strip)));
+        const side = el('div', 'nazo-stack-side');
+        side.append(el('span', 'nazo-slot-head', b.restLabel), cells([b.rest], { rule: 'puyo', size: 21 }));
+        if (open) {
+            side.append(answerButton(item.k, () => answer(item.k, 'tiles:' + st.v.join(','))));
+        } else if (item) side.append(startButton(item.k));
+        // 返事は段の横に出す（下に足すと隠れ、段の位置も動く）。場所は説明の文と共用
+        const say = item && !item.solved ? messageRow(item) : [];
+        const note = el('div', 'nazo-stack-note');
+        note.append(...(say.length || !open ? say : [el('p', 'nazo-help', '段を選び、別の段を選ぶと\n入れ替わる')]));
+        side.append(note);
+        box.append(pile, side);
+        return box;
+    }
+
+    // ─── 1 枚だけ替えられる NEXT ───────────────────────
+    function swapForm(b, item) {
+        const solved = !item || item.solved;
+        const st = solved ? { at: null, held: null } : (swapped[item.k] ||= { at: null, to: '', held: null });
+        const now = solved && item ? [...window.Nazo.solvedWith(item.k).split(':')[3]] : b.v.map((ch, i) => (i === st.at ? st.to : ch));
+        const box = el('div', 'nazo-arrange is-tight');
+        const row = el('div', 'nazo-tiles');
+        box.append(row);
+        now.forEach((ch, i) => {
+            if (solved) { row.append(tile('t' + ch + '0')); return; }
+            const t = el('button', 'nazo-tile-btn');
+            t.append(tile('t' + ch + '0'));
+            t.classList.toggle('is-held', st.held === i);
+            t.setAttribute('aria-pressed', String(st.held === i));
+            t.dataset.navKey = 'tile:' + i;
+            t.onclick = () => { st.held = st.held === i ? null : i; render('tile:' + i); };
             row.append(t);
         });
+        if (!solved) {
+            const choices = el('div', 'nazo-tiles is-small');
+            for (const ch of Object.keys(PIECES)) {
+                const t = el('button', 'nazo-tile-btn');
+                t.append(tile('t' + ch + '0'));
+                t.classList.toggle('is-off', st.held === null);
+                t.classList.toggle('is-held', st.held !== null && now[st.held] === ch);
+                t.setAttribute('aria-disabled', String(st.held === null));
+                t.dataset.navKey = 'choice:' + ch;
+                t.onclick = () => {
+                    if (st.held === null) return;
+                    if (ch !== b.v[st.held]) Object.assign(st, { at: st.held, to: ch });
+                    else if (st.at === st.held) st.at = null;
+                    render('choice:' + ch);
+                };
+                choices.append(t);
+            }
+            box.append(choices, el('p', 'nazo-help', '札を選び、下のミノを選ぶと替わる。替えられるのは 1 枚だけ'));
+        }
+        if (item) {
+            const actions = el('div', 'nazo-answer');
+            actions.append(cells(b.rows, { size: 16 }), startButton(item.k, now));
+            box.append(actions);
+        }
+        return box;
+    }
+
+    function startButton(k, next, label) {
+        return button('btn-primary', '▶', label || 'START', () => window.Nazo.play(k, next), 'level');
+    }
+
+    // ─── 札の表 ─────────────────────────────────────
+    // 遊んでいる人の名前は、ログインしていれば Discord の名前。ここで出すだけで、どこにも送らない・残さない
+    function roster(b) {
+        const table = el('div', 'nazo-roster');
+        for (const [head, ...names] of b.rows) {
+            table.append(el('span', 'nazo-slot-head', head));
+            for (const name of names) {
+                table.append(name === '@me' ? el('span', 'nazo-roster-me', window.Account?.me?.name || 'あなた') : tile('=' + name));
+            }
+        }
+        return table;
+    }
+
+    // ─── 並べ替えて回す札 ────────────────────────────
+    // 札を選んで別の札を選ぶと入れ替わる（マウスは引きずっても入れ替わる）。TURN は選んでいる札を右へ回す
+    function arrangeForm(b, item) {
+        const st = (arranged[item.k] ||= { v: [...b.v], held: null });
+        const box = el('div', 'nazo-arrange');
+        const row = el('div', 'nazo-tiles');
+        row.append(...swapButtons(st, tile));
         const actions = el('div', 'nazo-answer');
         const turn = button('btn-secondary', '↻', 'TURN', () => {
             const name = st.held === null ? '' : st.v[st.held];
@@ -267,18 +374,21 @@ window.NazoPage = (() => {
         }
         render();
         if (res.r !== 'ok') document.querySelector('.nazo-message')?.scrollIntoView({ block: 'nearest' }); // 枠の下に隠れていることがある
-        if (res.r === 'ok') window.FocusNav?.restoreFocus(document.querySelector('[data-nav-key="next"]') ? 'next' : 'item:' + k);
+        if (res.r === 'ok') window.FocusNav?.restoreFocus(['next', 'level'].find(key => document.querySelector(`#nazo-detail [data-nav-key="${key}"]`)) || 'item:' + k);
         else if (typing) { $('nazo-answer-input')?.focus(); $('nazo-answer-input')?.select(); }
     }
 
     // ─── 右側（選んだ問題） ──────────────────────────
-    // 戻ってきたページ（QUIZ の盤面の上にも出す。nazo.js）
-    function paper(k) {
+    // 戻ってきたページ（QUIZ の盤面の上にも出す。nazo.js）。
+    // 盤面の上に収まらない長いページは page.brief に数を書く。盤面の上（short）では、初めのその数だけを出す
+    function paper(k, short = false) {
         const state = window.Nazo.state;
         const item = state?.items.find(it => it.k === k);
         if (!item || !item.page) return null;
         const page = el('section', 'nazo-paper');
-        page.append(el('h3', 'nazo-heading', item.page.title), ...item.page.blocks.map(b => block(b, null)).filter(Boolean));
+        const brief = short && item.page.brief;
+        page.append(el('h3', 'nazo-heading', item.page.title), ...item.page.blocks.slice(0, brief || undefined).map(b => block(b, null)).filter(Boolean));
+        if (brief) page.append(el('p', 'nazo-help', `続きは ${state.menu.label} で`));
         if (item.page.corner) {
             const foot = el('div', 'nazo-paper-foot');
             if (state.stamp) {
@@ -346,7 +456,7 @@ window.NazoPage = (() => {
         for (const d of item.decor || []) {
             if (!d.keep && (item.solved || (d.mark && window.Nazo.hasSeen(item.k, d.mark)))) box.append(...d.blocks.map(b => block(b, null)).filter(Boolean));
         }
-        if (!item.solved) box.append(...messageRow(item));
+        if (!item.solved && !item.blocks.some(b => b.t === 'stack')) box.append(...messageRow(item)); // stackForm は自分で出す
         if (!item.solved || window.Nazo.hintsOf(item.k).length) {
             box.append(hintBox(item));
         }
@@ -433,7 +543,7 @@ window.NazoPage = (() => {
     function renderList(list, state) {
         let chapter = null;
         for (const it of state.items) {
-            if (it.chapter !== chapter && it.chapter > 0) list.append(el('div', 'nazo-chapter', `CHAPTER ${it.chapter}`));
+            if (it.chapter !== chapter && it.chapter > 0) list.append(el('div', 'nazo-chapter', it.chapterName || `CHAPTER ${it.chapter}`));
             chapter = it.chapter;
             const b = el('button', 'menu-btn btn-secondary nazo-item');
             b.append(el('span', 'nazo-mark', it.solved ? '●' : '○'), el('span', '', it.title));
@@ -496,6 +606,7 @@ window.NazoPage = (() => {
         message = null;
         failed = false;
         for (const k of Object.keys(arranged)) delete arranged[k];
+        for (const k of Object.keys(swapped)) delete swapped[k];
         await window.Nazo.reset();
         switchPage('title');
     }

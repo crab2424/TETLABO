@@ -2,7 +2,7 @@
 // nazo.ts — NAZO のデータを配り、答えを確かめる（クライアント: public/nazo/）
 //
 // POST /api/nazo/state  {answers}            … 今の段階で見せてよいものだけを返す
-// POST /api/nazo/answer {answers, k?, a, d}  … a を確かめる
+// POST /api/nazo/answer {answers, k?, a, n?, d}  … a を確かめる（n＝案内のある惜しい答えを、これまでに何回出したか）
 // POST /api/nazo/hint   {answers, k, n, d}   … ヒントを 1 段だけ返す
 //
 // answers は端末が持っている「それまでに正解した文字列」。毎回ここで確かめ直すので、サーバーは
@@ -12,7 +12,7 @@
 import type { Env } from "./env";
 import { isProdHost, pickDb } from "./env";
 import { checkOrigin, error, json } from "./http";
-import { type Answers, type NazoItem, type NazoMenu, type NazoMeta, isOpen, judge, progressOf, publicState } from "./nazo_core";
+import { type Answers, type NazoItem, type NazoMenu, type NazoMeta, isOpen, judge, openHints, progressOf, publicState } from "./nazo_core";
 
 const NO_STORE = { headers: { "Cache-Control": "no-store" } };
 const MAX_BODY = 32 * 1024;
@@ -124,14 +124,15 @@ export async function handleNazo(req: Request, env: Env, action: string): Promis
 
   if (action === "hint") {
     const it = items.find((i) => i.k === body.k && isOpen(i, progress));
-    const text = it?.hints[body.n - 1];
+    const text = it && openHints(it, progress.steps.get(it.k) ?? 0)[body.n - 1];
     return text === undefined ? error("not_found", 404) : json({ text }, NO_STORE);
   }
 
   if (!body.a || body.a.length > MAX_ANSWER) return error("invalid_body", 400);
   const v = judge(items, progress, body.k, body.a);
   if (v.r !== "ok" || !v.k || !v.item) {
-    return json({ r: v.r, k: v.k, say: v.say, waitMs: v.r === "none" ? undefined : v.item?.waitMs }, NO_STORE);
+    const guide = v.guide && body.n + 1 >= v.guide.after ? v.guide : undefined;
+    return json({ r: v.r, k: v.k, say: guide?.say ?? v.say, counted: !!v.guide || undefined, guide: guide?.v, waitMs: v.r === "none" ? undefined : v.item?.waitMs }, NO_STORE);
   }
   // 正解: 足した後の中身も一緒に返す（端末は a を答えの一覧に足して覚える）
   const answers = { ...body.answers, [v.k]: [...(body.answers[v.k] ?? []).slice(0, v.step), body.a] };

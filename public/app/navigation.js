@@ -1272,6 +1272,11 @@ function handlePauseAction(action) {
       if (window._practiceManager) window._practiceManager.finish();
       break;
     case 'quiz-levelselect':
+      // 一覧に並ばない問題は、始めた画面へ戻る
+      if (currentQuizLevel && currentQuizLevel.hidden && !currentQuizLevel.tab) {
+        currentQuizLevel.onBack();
+        break;
+      }
       stopAllGames();
       switchPage('quiz-check');
       break;
@@ -1322,7 +1327,10 @@ function handlePauseAction(action) {
 
       // LEVEL SELECT ボタンも同じタイミングで確実に表示
       const levelSelectBtn = document.getElementById('pause-quiz-level-select-btn');
-      if (levelSelectBtn) levelSelectBtn.style.display = '';
+      if (levelSelectBtn) {
+        levelSelectBtn.style.display = '';
+        levelSelectBtn.textContent = '◀ ' + (lv.hidden && !lv.tab ? lv.backLabel : 'LEVEL SELECT');
+      }
 
       // QUIZモード中は MODE SELECT を非表示
       const modeSelectBtn = document.getElementById('pause-mode-select-btn');

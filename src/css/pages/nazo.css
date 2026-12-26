@@ -244,6 +244,9 @@
   flex-direction: column;
   gap: 20px;
 }
+.nazo-arrange.is-tight {
+  gap: 13px;
+}
 .nazo-help {
   margin: -6px 0 0;
   font-size: 12px;
@@ -304,6 +307,123 @@
 .nazo-tile.is-slot {
   border-style: dashed;
   border-color: #d6bc82;
+}
+
+/* 1 枚だけ替えられる NEXT の、選べるミノ */
+.nazo-tile-btn.is-off {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nazo-answer > .nazo-cells {
+  margin: 0;
+  padding: 0 3px;
+  border: 2px solid var(--field-border);
+  border-top: 0;
+}
+
+/* 縦に積む段。床のある入れ物に見せる */
+.nazo-stack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px 36px;
+}
+.nazo-pile {
+  padding: 6px 6px 0;
+  border: 2px solid var(--field-border);
+  border-top: 0;
+  background: var(--panel-bg);
+}
+.nazo-pile > .nazo-tile-btn {
+  display: block;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.nazo-pile > .nazo-cells {
+  padding: 1px 4px;
+}
+.nazo-pile > .nazo-tile-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.nazo-pile > .nazo-tile-btn.is-held {
+  background: rgba(214, 188, 130, 0.45);
+}
+.nazo-stack-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 200px;
+}
+.nazo-stack-side .menu-btn {
+  width: 180px;
+  padding: 16px;
+}
+.nazo-stack-note {
+  min-height: 48px;
+}
+.nazo-stack-note .nazo-message {
+  white-space: pre-line;
+}
+.nazo-stack-side .nazo-help {
+  margin: 0;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+/* 札の表 */
+.nazo-roster {
+  display: grid;
+  grid-template-columns: auto 48px 48px;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+}
+.nazo-roster .nazo-tile {
+  width: 48px;
+  height: 28px;
+  font-size: 15px;
+}
+.nazo-roster-me {
+  grid-column: 2 / -1;
+  box-sizing: border-box;
+  width: 110px;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid #d6bc82;
+  border-radius: 8px;
+  background: rgba(214, 188, 130, 0.16);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #d6bc82;
+}
+
+/* 絵の入れ替わり（from → rows）。下と左をそろえて重ねる */
+.nazo-morph {
+  margin: 0 auto;
+  display: grid;
+  align-items: end;
+  justify-items: start;
+  width: max-content;
+}
+.nazo-morph > .nazo-cells {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.nazo-morph > :first-child {
+  opacity: 0;
+  animation: pageFade 1s ease-in 1.2s reverse backwards;
+}
+.nazo-morph > :last-child {
+  animation: pageFade 1.2s ease-out 1.8s backwards;
+}
+.nazo-cells > .is-dim {
+  opacity: 0.16;
 }
 
 /* 画面に並ぶものから 1 つ選ぶボタン（nazo.js の _renderPicks） */
@@ -524,6 +644,10 @@
   gap: 10px;
   padding: 14px 14px 10px;
 }
+/* 残った盤面がすぐ下に見えているので、同じ絵は出さない */
+#quiz-hold-extra .nazo-paper > .nazo-cells {
+  display: none;
+}
 #quiz-hold-extra .nazo-heading {
   font-size: 15px;
 }
@@ -634,7 +758,8 @@
   .nazo-logo > .is-faint::before,
   .nazo-logo > .is-faint::after,
   .nazo-echo::after,
-  .nazo-echo .mode-btn-label {
+  .nazo-echo .mode-btn-label,
+  .nazo-morph > .nazo-cells {
     animation: none !important;
   }
 }

@@ -427,3 +427,24 @@
   font-size: 12px;
   letter-spacing: 1px;
 }
+
+/* 盤面のマスに重ねる層（quiz.js の _paintQuizCells） */
+.quiz-cells {
+  position: absolute;
+  z-index: 14;
+  pointer-events: none;
+}
+.quiz-cells > i {
+  position: absolute;
+  box-sizing: border-box;
+}
+.quiz-cells.is-guide > i {
+  border: 2px solid rgba(214, 188, 130, 0.75);
+  border-radius: 3px;
+  background: rgba(214, 188, 130, 0.2);
+  animation: pageFade 0.4s ease-out both;
+}
+.quiz-cells.is-dim > i {
+  background: rgba(10, 10, 15, 0.82);
+  animation: pageFade 0.9s ease-out 0.2s both;
+}

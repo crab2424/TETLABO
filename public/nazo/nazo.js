@@ -11,6 +11,7 @@
 //             opened  … 画面を一度でも開いたか。開くまでは何も送らず、ほかのモードにも何も出さない
 //             solved  … { k: [正解した文字列（段の順）] }   at … { k: 解いた時刻 }
 //             hints   … { k: [開いたヒントの文] }
+//             tries   … { k: { n: 案内のある惜しい答えを出した回数, guide: 届いた案内（quiz.js の guide） } }
 //             unread  … 遊んでいる間に正解して、まだ画面を見ていない
 //                         順に見つけるものは、見えた印を k + SEEN の欄に足す
 //             stale   … 見つけた印を足した後、まだ中身を取り直せていない
@@ -138,13 +139,19 @@ window.Nazo = (() => {
     function submit(k, a) {
         const run = chain.then(async () => {
             const o = _owner();
-            const res = await _post('answer', { answers: o.solved, k: k || undefined, a });
+            const res = await _post('answer', { answers: o.solved, k: k || undefined, a, n: o.tries?.[k]?.n });
             if (res.busy) return { r: 'busy' };
             if (res.closed) { _apply(o, res); return { r: 'none' }; }
             if (res.r === 'ok') {
                 o.solved[res.k] = (o.solved[res.k] || []).slice(0, res.step).concat(a);
                 if (res.solved) o.at[res.k] = Date.now();
                 _apply(o, res.state);
+            } else if (res.counted) {
+                const t = ((o.tries ||= {})[res.k] ||= { n: 0 });
+                t.n++;
+                if (res.guide) t.guide = res.guide;
+                _save();
+                window._quizManager?.refreshGuide();
             }
             return res;
         }).catch(e => { console.warn(e); return { r: 'error' }; });
@@ -245,7 +252,22 @@ window.Nazo = (() => {
             onBack: () => _backToPage(it.k),
             onStart: it.listen.includes('enter') ? () => _onLevelStart(it) : undefined,
             onEnd: result => _onLevelEnd(it, result),
+            // 途中でやり直した分も、案内を出すまでの回数に入れる
+            onQuit: it.level.countQuit && !it.solved ? result => { submit(it.k, _boardAnswer(result)); } : undefined,
+            get guide() { return _owner().tries?.[it.k]?.guide; },
         }));
+    }
+
+    const _boardAnswer = r => `board:${r.rule}:${r.count}:${r.next}:${r.rows.join('/') || '-'}`;
+
+    /** 一覧に並ばない盤面を、NAZO の画面から始める。next＝替えた後の NEXT（ミノの文字の並び） */
+    function play(k, next) {
+        const level = _levels(_owner().state).find(l => l.id === k);
+        if (!level) return;
+        if (next) level.nextPieces = next.map(ch => 'IOTJLSZ'.indexOf(ch));
+        currentGameMode = GAME_MODES.quiz;
+        currentQuizLevel = level;
+        startGameFromModeCheck();
     }
 
     function _backToPage(k) {
@@ -271,7 +293,7 @@ window.Nazo = (() => {
         return '';
     }
 
-    const _paperOf = k => window.NazoPage?.paper(k);
+    const _paperOf = k => window.NazoPage?.paper(k, true);
 
     async function _onLevelEnd(it, result) {
         await chain; // 始めたときの返事がまだなら待つ
@@ -282,7 +304,7 @@ window.Nazo = (() => {
         }
         if (result.over) return null;
         if (_owner().state?.items.find(x => x.k === it.k)?.solved) return result.goal === undefined ? { message: 'この問題は、もう解けている' } : null;
-        const a = `board:${result.rule}:${result.count}:${result.next}:${result.rows.join('/') || '-'}`;
+        const a = _boardAnswer(result);
         const res = await submit(it.k, a);
         if (res.r === 'ok') return { message: res.say || '正解', kind: 'ok', extra: _paperOf(it.k) };
         if (res.r === 'near' || res.r === 'ng') return { message: res.say || '違うようだ', kind: res.r };
@@ -560,7 +582,7 @@ window.Nazo = (() => {
     async function reset() {
         await chain; // 返事を待っている答えが、消した後に書き戻されないように
         const o = _owner();
-        Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null, stale: false });
+        Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null, stale: false, tries: {} });
         _save();
         _publish();
     }
@@ -571,10 +593,10 @@ window.Nazo = (() => {
     }
 
     return {
-        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate, hasSeen,
+        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate, hasSeen, play,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
-        solvedWith: k => (_owner().solved[k] || []).at(-1) || '',
+        solvedWith: (k, step = -1) => (_owner().solved[k] || []).at(step) || '', // step … 何段目の答えか（-1 = 最後）
         hintsOf: k => (_owner().hints[k] || []).filter(Boolean),
     };
 })();
