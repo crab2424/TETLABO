@@ -627,21 +627,21 @@ function renderModeCheck() {
         </div>
       `;
       // LV1〜6 のボタン（puyo の LV6 は隠しキー 6 と同じ＝高速落下設置は解除。puyo の 7 / Shift+7 はキーで指定）
-      // その側のルールが TET のときは LV7 と参考AI「CLYS」（レベル 8。cpu/tet/clys）も選べる。PUYO に変えたら LV6 に戻す
-      // CLYS は開発用の環境（IS_DEV_HOST）だけ。本番では LV7 まで。VERSUS と同じく数字だけのボタン
+      // TET の LV7 も VERSUS と同じく「7」キーだけ（ボタンは出さない）。PUYO に変えたら LV6 に戻す
+      // 参考AI「CLYS」（レベル 8。cpu/tet/clys）のボタンは、TET で開発用の環境（IS_DEV_HOST）のときだけ
       const fillLevels = (toggleId, get, set, rule) => {
         const toggle = document.getElementById(toggleId);
         if (!toggle) return;
         toggle.classList.add('compact');
-        const maxLv = rule === 'tet' ? (IS_DEV_HOST ? 8 : 7) : 6;
-        if (get() > maxLv) set(6);
-        for (let lv = 1; lv <= maxLv; lv++) {
+        if (get() > 6 && rule !== 'tet') set(6);
+        for (const lv of [1, 2, 3, 4, 5, 6].concat(rule === 'tet' && IS_DEV_HOST ? 8 : [])) {
           const btn = document.createElement('button');
+          btn.dataset.lv = lv;
           btn.className = 'opt-btn' + (lv === get() ? ' active' : '');
           btn.textContent = lv === 8 ? CPU_LEVELS[8].label : String(lv);
           btn.onclick = () => {
             set(lv);
-            toggle.querySelectorAll('.opt-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === lv));
+            toggle.querySelectorAll('.opt-btn').forEach(b => b.classList.toggle('active', b === btn));
             window.Nazo?.decorate();
           };
           toggle.appendChild(btn);
@@ -1370,7 +1370,7 @@ function handlePauseAction(action) {
       const id = playerSide ? 'test-player-cpu-level-toggle' : 'test-cpu-level-toggle';
       if (playerSide) testPlayerCpuLevel = lv; else { selectedCpuLevel = lv; saveCpuLevel(); }
       const t = document.getElementById(id);
-      if (t) t.querySelectorAll('.opt-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === lv));
+      if (t) t.querySelectorAll('.opt-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.lv) === lv));
       window.Nazo?.decorate();
     }
     window.SeManager?.play('menu_decide');
