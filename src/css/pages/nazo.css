@@ -318,6 +318,15 @@
   font-size: 12px;
   color: #d6bc82;
   cursor: pointer;
+  /* その行にカーソルかフォーカスがあるときだけ見せる（focus_nav.js の対象からは外さない） */
+  opacity: 0;
+  pointer-events: none;
+}
+:hover > .nazo-pick,
+.nazo-pick.is-focused,
+.nazo-pick.is-wrong {
+  opacity: 1;
+  pointer-events: auto;
 }
 .nazo-pick:hover,
 .nazo-pick.is-focused {
@@ -325,11 +334,12 @@
   background: rgba(214, 188, 130, 0.22);
 }
 .nazo-pick[aria-disabled="true"] {
-  opacity: 0.4;
+  border-color: var(--border);
+  background: none;
+  color: var(--text-dim);
   cursor: default;
 }
 .nazo-pick.is-wrong {
-  opacity: 1;
   border-color: var(--danger);
   color: var(--danger);
 }
@@ -348,7 +358,18 @@
   color: #d6bc82;
 }
 .nazo-decor .nazo-tiles {
+  position: relative;
   gap: 6px;
+}
+/* 札の入れ替わり（場所は動かさない） */
+.nazo-decor .nazo-tiles.is-leaving {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: pageFade 0.2s ease-in reverse both;
+}
+.nazo-decor .nazo-tiles.is-coming > .nazo-tile {
+  animation: pageFade 0.25s ease-out both;
 }
 .nazo-decor .nazo-tile {
   width: 58px;

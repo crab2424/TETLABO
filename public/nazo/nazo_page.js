@@ -152,14 +152,16 @@ window.NazoPage = (() => {
             const name = st.held === null ? '' : st.v[st.held];
             if (!name) return;
             // ぷよは回しても見た目が変わらない
-            if (name[0] === 't') st.v[st.held] = name.slice(0, 2) + (Number(name[2]) + 1) % 4;
+            const i = st.held;
+            if (name[0] === 't') st.v[i] = name.slice(0, 2) + (Number(name[2]) + 1) % 4;
+            st.held = null; // 選んだままだと、次に押した札と入れ替わってしまう
             message = null;
-            render('turn');
+            render('tile:' + i);
         }, 'turn');
         turn.classList.toggle('is-off', st.held === null);
         turn.setAttribute('aria-disabled', String(st.held === null));
         actions.append(turn, answerButton(item.k, () => answer(item.k, 'tiles:' + st.v.join(','))));
-        box.append(row, el('p', 'nazo-help', '札を選び、別の札を選ぶと入れ替わる。TURN は、選んでいる札の向きを変える'), actions);
+        box.append(row, el('p', 'nazo-help', '札を選び、別の札を選ぶと入れ替わる。TURN を押すと、選んでいる札の向きが 1 回変わる'), actions);
         return box;
     }
 
@@ -478,7 +480,7 @@ window.NazoPage = (() => {
     async function confirmReset() {
         const ok = await window.TetDialog.choose({
             title: 'RESET',
-            message: '最初からやり直します。解いた記録と開いたヒントは消えて、元に戻せません。よろしいですか？',
+            message: '最初からやり直します。解いた記録と開いたヒントは消えて、元に戻せません。タイトルへ戻ります。よろしいですか？',
             buttons: [
                 { label: 'CANCEL', value: false, kind: 'secondary', cancel: true },
                 { label: 'RESET', value: true, kind: 'danger' },
@@ -492,7 +494,9 @@ window.NazoPage = (() => {
         for (const k of Object.keys(filled)) delete filled[k];
         message = null;
         failed = false;
-        try { await window.Nazo.reset(); } catch (e) { console.warn(e); failed = true; render(); }
+        for (const k of Object.keys(arranged)) delete arranged[k];
+        await window.Nazo.reset();
+        switchPage('title');
     }
 
     return { open, render, select, showTab, confirmReset, paper, block };

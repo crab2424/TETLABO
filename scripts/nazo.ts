@@ -121,8 +121,11 @@ function check({ items, sources }: ReturnType<typeof build>) {
     seen.add(src.k);
     if (src.k.includes(src.doc)) fail(`${src.doc}: k から問題の名前が読める`);
     for (const d of src.decor ?? []) {
-      if (!/^#[\w-]+$/.test(d.after) || !html.includes(`id="${d.after.slice(1)}"`)) fail(`${src.doc}: 差し込み先「${d.after}」が index.html に無い`);
-      if (!html.includes(`id="${d.page}-page"`)) fail(`${src.doc}: 差し込み先の画面「${d.page}」が無い`);
+      // 画面の中身が public/pages/ に分かれていることがある（app/pages.js が読み込む）
+      const file = join(ROOT, `public/pages/${d.page}.html`);
+      const text = existsSync(file) ? readFileSync(file, "utf8") : html;
+      if (!/^#[\w-]+$/.test(d.after) || !text.includes(`id="${d.after.slice(1)}"`)) fail(`${src.doc}: 差し込み先「${d.after}」が画面に無い`);
+      if (!text.includes(`id="${d.page}-page"`)) fail(`${src.doc}: 差し込み先の画面「${d.page}」が無い`);
     }
     if (src.pick) {
       // 選ばせる要素と、正解の値が 1 か所だけにあるか（後から足した分で答えが増えていないか）

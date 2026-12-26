@@ -307,7 +307,11 @@ window.Nazo = (() => {
                     else if (!it.solved) box.append(_tapButton(it, b));
                 }
                 const anchor = document.querySelector(d.after);
+                box.nazoPlace = it.k + d.after;
+                const prev = [...old.values()].find(e => e.nazoPlace === box.nazoPlace);
                 anchor?.after(box);
+                // 同じ場所の中身が替わるだけなら枠は動かさず、札だけを入れ替わりに薄くする
+                if (prev) { _crossfadeTiles(prev, box); continue; }
                 // 列に直に並ぶ枠は、ほかの枠と同じ動きで出す（枠の中に足す札は、その枠と一緒に動く）
                 if (anchor?.parentElement.classList.contains('check-col')) window.replayMenuEnter?.(box, entering ? 5 : 0);
             }
@@ -317,9 +321,22 @@ window.Nazo = (() => {
         _renderPicks(items);
     }
 
+    function _crossfadeTiles(from, to) {
+        const a = from.querySelector('.nazo-tiles:not(.is-leaving)');
+        const b = to.querySelector('.nazo-tiles');
+        if (!a || !b || a.innerHTML === b.innerHTML) return;
+        a.querySelector('.is-leaving')?.remove();
+        a.classList.remove('is-coming');
+        a.classList.add('is-leaving');
+        a.setAttribute('aria-hidden', 'true');
+        b.classList.add('is-coming');
+        b.append(a);
+        setTimeout(() => a.remove(), 250);
+    }
+
     // ─── 画面に並ぶものから 1 つ選ぶ ───────────────────
     // どの画面の何を選べるかはサーバーから届く（item.pick）。要素の先頭に小さなボタンを足す
-    let picked = null; // 外れた後の待ち { value, text }
+    let picked = null; // 外れた後の待ち { value, text, until }（until = 次に選べる時刻。返事を待つ間は無い）
 
     function _renderPicks(items) {
         const it = items.find(x => x.pick && document.getElementById(x.pick.page + '-page')?.classList.contains('active'));
@@ -338,7 +355,9 @@ window.Nazo = (() => {
             }
             const value = valueEl.textContent.trim();
             const wrong = picked?.value === value;
-            btn.textContent = wrong ? picked.text : it.pick.label;
+            const left = picked?.until ? `あと ${Math.max(1, Math.ceil((picked.until - Date.now()) / 1000))} 秒` : '';
+            const text = !picked ? it.pick.label : wrong ? picked.text + (left && `（${left}）`) : left || it.pick.label;
+            if (btn.textContent !== text) btn.textContent = text;
             btn.classList.toggle('is-wrong', wrong);
             btn.setAttribute('aria-disabled', String(!!picked));
             btn.onclick = () => _pick(it, value);
@@ -354,7 +373,11 @@ window.Nazo = (() => {
         if (res.r === 'ok' || res.r === 'none') picked = null;
         else {
             mine.text = failed ? '通信できませんでした' : res.say || '違うようだ';
-            setTimeout(() => { picked = null; decorate(); }, failed ? 3000 : res.waitMs || 2000);
+            mine.until = Date.now() + (failed ? 3000 : res.waitMs || 2000);
+            const timer = setInterval(() => {
+                if (Date.now() >= mine.until) { clearInterval(timer); picked = null; }
+                decorate();
+            }, 250);
         }
         if (res.r === 'ok') _afterAction(_owner(), it.k, '', res);
         decorate();
@@ -488,12 +511,13 @@ window.Nazo = (() => {
         }
     }
 
-    /** 最初からやり直す */
-    function reset() {
+    /** 最初からやり直す。一度も開いていない状態まで戻す（ロゴも、メニューの項目も） */
+    async function reset() {
+        await chain; // 返事を待っている答えが、消した後に書き戻されないように
         const o = _owner();
-        Object.assign(o, { epoch: o.epoch + 1, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null });
+        Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null });
         _save();
-        return refresh();
+        _publish();
     }
 
     function boot() {
