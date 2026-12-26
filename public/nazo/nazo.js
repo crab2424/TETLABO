@@ -12,12 +12,15 @@
 //             solved  … { k: [正解した文字列（段の順）] }   at … { k: 解いた時刻 }
 //             hints   … { k: [開いたヒントの文] }
 //             unread  … 遊んでいる間に正解して、まだ画面を見ていない
+//                         順に見つけるものは、見えた印を k + SEEN の欄に足す
+//             stale   … 見つけた印を足した後、まだ中身を取り直せていない
 //             queue   … 送れなかった答え [{ k, a }]
 //             state   … 最後に受け取った中身（起動直後・通信できないときに使う） }
 // ─────────────────────────────────────────────
 window.Nazo = (() => {
     const STORAGE_KEY = 'tetlabo_nazo';
     const QUEUE_MAX = 5;
+    const SEEN = '.seen'; // worker/nazo_core.ts と同じ
 
     let data = _load();
     let serverMenu = null; // 起動時にサーバーから届いたメニューの項目（まだ始めていない人に出すもの）
@@ -114,7 +117,20 @@ window.Nazo = (() => {
         const o = _owner();
         o.opened = true;
         _save();
-        _apply(o, await _post('state', { answers: o.solved }));
+        await _reload(o);
+    }
+
+    // 今の段階の中身を取り直す。答えの返事と入れ違いにならないよう、同じ列に並べる
+    function _reload(o) {
+        const run = chain.then(async () => {
+            const sent = JSON.stringify(o.solved);
+            const state = await _post('state', { answers: o.solved });
+            if (state.busy) throw new Error('nazo busy');
+            if (JSON.stringify(o.solved) === sent) o.stale = false;
+            _apply(o, state);
+        });
+        chain = run.catch(() => {});
+        return run;
     }
 
     // 答えを送る。k が null の行動（始めた・終わった など）は、開いている問題の全部と比べられる
@@ -185,6 +201,10 @@ window.Nazo = (() => {
         flushing = true;
         try {
             const o = _owner();
+            if (o.stale) {
+                try { await _reload(o); } catch (e) { console.warn(e); _retryLater(); return; }
+                retryMs = 0;
+            }
             while (o.queue.length && !closed && o === _owner()) {
                 const q = o.queue[0];
                 const res = await submit(q.k, q.a);
@@ -302,6 +322,7 @@ window.Nazo = (() => {
                 const box = document.createElement('div');
                 box.className = 'nazo-decor';
                 box.nazoKey = key;
+                if (d.mark && !it.solved && !hasSeen(it.k, d.mark)) _watchSeen(box, it.k, d.mark);
                 for (const b of d.blocks) {
                     if (b.t !== 'tap') box.append(window.NazoPage.block(b, null));
                     else if (!it.solved) box.append(_tapButton(it, b));
@@ -319,6 +340,30 @@ window.Nazo = (() => {
         old.forEach(e => e.remove());
         if (hadFocus) window.FocusNav?.restoreFocus('nazo-tap');
         _renderPicks(items);
+    }
+
+    // ─── 順に見つけるもの ─────────────────────────────
+    // 次の 1 つはサーバーがまだ配っていない。枠が本当に画面に入ったら印を覚え、続きを取りに行く
+    const hasSeen = (k, mark) => (_owner().solved[k + SEEN] || []).includes(mark);
+
+    const seenWatcher = new IntersectionObserver(entries => {
+        for (const e of entries) {
+            if (!e.isIntersecting) continue;
+            seenWatcher.unobserve(e.target);
+            const { k, mark } = e.target.nazoMark;
+            if (hasSeen(k, mark)) continue;
+            const o = _owner();
+            o.solved[k + SEEN] = (o.solved[k + SEEN] || []).concat(mark);
+            o.stale = true;
+            _save();
+            window.NazoPage?.render();
+            _flushQueue();
+        }
+    }, { threshold: 0.6 });
+
+    function _watchSeen(box, k, mark) {
+        box.nazoMark = { k, mark };
+        seenWatcher.observe(box);
     }
 
     function _crossfadeTiles(from, to) {
@@ -503,7 +548,7 @@ window.Nazo = (() => {
             _save();
             _renderMenu();
         }
-        if ((pageId === 'nazo' || pageId === 'main-menu') && !closed && o.opened) _flushQueue();
+        if ((pageId === 'nazo' || pageId === 'main-menu' || o.stale) && !closed && o.opened) _flushQueue();
         // 閉じた後に公開し直されたら、読み直さなくても戻る（始めた人だけ、1 分に 1 回まで聞く）
         if (pageId === 'main-menu' && closed && o.opened && Date.now() - closedAt > 60000) {
             closedAt = Date.now();
@@ -515,7 +560,7 @@ window.Nazo = (() => {
     async function reset() {
         await chain; // 返事を待っている答えが、消した後に書き戻されないように
         const o = _owner();
-        Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null });
+        Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null, stale: false });
         _save();
         _publish();
     }
@@ -526,7 +571,7 @@ window.Nazo = (() => {
     }
 
     return {
-        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate,
+        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate, hasSeen,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
         solvedWith: k => (_owner().solved[k] || []).at(-1) || '',

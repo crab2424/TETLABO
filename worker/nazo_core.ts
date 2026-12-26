@@ -35,12 +35,14 @@ export interface NazoPick extends Timed {
   label: string;
 }
 
-/** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ（配列なら、どれかに合うとき） / keep＝解いた後も残す（ボタンは消える） */
+/** ほかの画面に足すもの。after＝この要素の後ろ / when＝この条件のときだけ（配列なら、どれかに合うとき） / keep＝解いた後も残す（ボタンは消える）。
+ *  mark＝順に見つけるもの。前にある mark を端末が全部送ってくるまで出さない（端末は、見えたものの mark を answers[k + SEEN] に足す） */
 export interface NazoDecor extends Timed {
   page: string;
   after: string;
   when?: Record<string, string | number> | Record<string, string | number>[];
   keep?: boolean;
+  mark?: string;
   blocks: Block[];
 }
 
@@ -170,16 +172,21 @@ export function judgeStep(step: NazoStep, actual: string): Verdict {
   return { r: "ng", say: step.ng };
 }
 
+/** 見つけた mark の一覧を入れる欄の名前（問題の k に付ける）。端末の public/nazo/nazo.js と同じ */
+export const SEEN = ".seen";
+
 // ── どこまで解けているか ────────────────────────────────────────────────
 export interface Progress {
   /** 解けた段の数（全部の段が解けていれば steps.length） */
   steps: Map<string, number>;
   solved: Set<string>;
+  /** 端末が見つけた mark（問題ごと） */
+  seen: Map<string, readonly string[]>;
 }
 
 /** 送られてきた正解を 1 つずつ確かめ直す。前提の問題が解けていない答えは数えない */
 export function progressOf(items: readonly NazoItem[], answers: Answers): Progress {
-  const p: Progress = { steps: new Map(), solved: new Set() };
+  const p: Progress = { steps: new Map(), solved: new Set(), seen: new Map(items.map((it) => [it.k, answers[it.k + SEEN] ?? []])) };
   for (let changed = true; changed; ) {
     changed = false;
     for (const it of items) {
@@ -206,6 +213,18 @@ function onTime<T extends Timed>(list: readonly T[], p: Progress, done: number):
   return list
     .filter(({ need = [], until, step = 0 }) => done >= step && need.every((k) => p.solved.has(k)) && !until?.every((k) => p.solved.has(k)))
     .map(({ need: _need, until: _until, step: _step, ...rest }) => rest);
+}
+
+/** 順に見つけるものは、次の 1 つまで。解いた後は全部 */
+export function foundDecor(it: NazoItem, p: Progress): NazoDecor[] {
+  const seen = p.seen.get(it.k) ?? [];
+  let open = true;
+  return (it.decor ?? []).filter((d) => {
+    if (!d.mark || p.solved.has(it.k)) return true;
+    const show = open;
+    open &&= seen.includes(d.mark);
+    return show;
+  });
 }
 
 /** 一覧に出す盤面の番号「章-何番目」。まだ開いていない問題も数に入れて、後から番号が変わらないようにする */
@@ -240,7 +259,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
         hints: it.hints.length,
         listen: solved ? [] : (it.listen ?? []),
         level,
-        decor: it.decor && onTime(it.decor, p, step),
+        decor: it.decor && onTime(foundDecor(it, p), p, step),
         pick: it.pick && !solved ? onTime([it.pick], p, step)[0] : undefined,
         page: solved && it.page ? { ...it.page, blocks: onTime(it.page.blocks, p, step) } : undefined,
       };

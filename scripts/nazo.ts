@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { type Answers, type NazoItem, type NazoMeta, type Timed, judgeStep, progressOf } from "../worker/nazo_core.ts";
+import { type Answers, type NazoItem, type NazoMeta, type Timed, foundDecor, judgeStep, progressOf, SEEN } from "../worker/nazo_core.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DATA = join(ROOT, "source_assets/memory/mode/nazo/data");
@@ -116,16 +116,25 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
 function check({ items, sources }: ReturnType<typeof build>) {
   const seen = new Set<string>();
   const html = readFileSync(join(ROOT, "index.html"), "utf8");
+  const pageFiles = new Map(
+    [...readFileSync(join(ROOT, "public/config/pages.js"), "utf8").matchAll(/^\s*'?([\w-]+)'?:\s+'([\w/-]+\.html)\?/gm)].map((m) => [m[1], m[2]]),
+  );
   for (const [i, src] of sources.entries()) {
     if (seen.has(src.k)) fail(`${src.doc}: k が重なっている`);
     seen.add(src.k);
     if (src.k.includes(src.doc)) fail(`${src.doc}: k から問題の名前が読める`);
     for (const d of src.decor ?? []) {
-      // 画面の中身が public/pages/ に分かれていることがある（app/pages.js が読み込む）
-      const file = join(ROOT, `public/pages/${d.page}.html`);
-      const text = existsSync(file) ? readFileSync(file, "utf8") : html;
+      // 画面の中身が別のファイルに分かれていることがある（config/pages.js が読み込む）
+      const text = pageFiles.has(d.page) ? readFileSync(join(ROOT, "public", pageFiles.get(d.page)!), "utf8") : html;
       if (!/^#[\w-]+$/.test(d.after) || !text.includes(`id="${d.after.slice(1)}"`)) fail(`${src.doc}: 差し込み先「${d.after}」が画面に無い`);
       if (!text.includes(`id="${d.page}-page"`)) fail(`${src.doc}: 差し込み先の画面「${d.page}」が無い`);
+    }
+    // 順に見つけるものが、1 つ見つけるたびに 1 つずつ増えるか
+    const marks = (src.decor ?? []).flatMap((d) => d.mark ?? []);
+    if (new Set(marks).size !== marks.length) fail(`${src.doc}: mark が重なっている`);
+    for (let n = 0; n < marks.length; n++) {
+      const shown = foundDecor(items[i], progressOf(items, { [src.k + SEEN]: marks.slice(0, n) })).flatMap((d) => d.mark ?? []);
+      if (shown.join() !== marks.slice(0, n + 1).join()) fail(`${src.doc}: ${n} つ見つけた後に出るものがおかしい`);
     }
     if (src.pick) {
       // 選ばせる要素と、正解の値が 1 か所だけにあるか（後から足した分で答えが増えていないか）

@@ -342,10 +342,11 @@ window.NazoPage = (() => {
 
         if (state.unlocked) box.append(el('h3', 'nazo-heading', item.title));
         box.append(...item.blocks.map(b => block(b, item)).filter(Boolean));
-        if (item.solved) {
-            // ほかの画面に出していた手がかりも、解いた後はここで見返せる
-            for (const d of item.decor || []) if (!d.keep) box.append(...d.blocks.map(b => block(b, null)).filter(Boolean));
-        } else box.append(...messageRow(item));
+        // ほかの画面に出していた手がかりは、解いた後か、順に見つけるものなら見つけた後から、ここで見返せる
+        for (const d of item.decor || []) {
+            if (!d.keep && (item.solved || (d.mark && window.Nazo.hasSeen(item.k, d.mark)))) box.append(...d.blocks.map(b => block(b, null)).filter(Boolean));
+        }
+        if (!item.solved) box.append(...messageRow(item));
         if (!item.solved || window.Nazo.hintsOf(item.k).length) {
             box.append(hintBox(item));
         }
