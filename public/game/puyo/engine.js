@@ -269,9 +269,10 @@ Object.assign(PuyoGame.prototype, {
 
             case 'splitting':
                 let splitDropDist = adt / PConfig.splitDropSpeed;
+                // 着地する行は動かす前の位置から探す（_limitFromBeforeMove の説明）
+                let sLimit = this._limitFromBeforeMove() ? this._calcLimitY_Single(this.splitPuyo.col, this.splitPuyo.y) : null;
                 this.splitPuyo.y += splitDropDist;
-
-                let sLimit = this._calcLimitY_Single(this.splitPuyo.col, this.splitPuyo.y);
+                if (sLimit === null) sLimit = this._calcLimitY_Single(this.splitPuyo.col, this.splitPuyo.y);
 
                 if (this.splitPuyo.y >= sLimit) {
                     let fr_s = Math.round(sLimit) + PConfig.hiddenRows;
@@ -680,6 +681,14 @@ Object.assign(PuyoGame.prototype, {
         return allDone;
     },
 
+    // 1 フレームで 1 マス以上落ちるとき（ちぎりは演出の dt が 83ms 超・ソフトドロップは 42ms 以上）、動かした後の位置から
+    // 着地する行を探すと、下のぷよや床の中から探し始めてそこを着地点と答え、ぷよを上書きして消す（床の下なら例外で止まる）。
+    // そのため動かす前の位置から探す。1 マス未満の動きではどちらから探しても同じ行になる。
+    // 版 26 以前の録画の再生は従来どおり（core/replay.js REPLAY_ENGINE_VERSION 27）
+    _limitFromBeforeMove() {
+        return !(this._replay && this._replay.data && (this._replay.data.engine || 0) < 27);
+    },
+
     _handleGravity(dt) {
         let isSoftDrop = this._keys[this._keyMap.softDrop];
 
@@ -705,7 +714,9 @@ Object.assign(PuyoGame.prototype, {
 
         if (isSoftDrop) {
             let dropDist = dt / PConfig.dropSpeedFast;
-            this.pivotY += dropDist;
+            // 着地する行は動かす前の位置から探し、それより下へは進めない（_limitFromBeforeMove の説明）
+            const dropLimit = this._limitFromBeforeMove() ? this._calcLimitY(this.pivotX, this.pivotY, this.targetRot) : Infinity;
+            this.pivotY = Math.min(this.pivotY + dropDist, dropLimit);
             this.scoreFloat += dropDist;
             if (this.scoreFloat >= 1) {
                 let add = Math.floor(this.scoreFloat);
