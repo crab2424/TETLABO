@@ -245,7 +245,7 @@ const NAZO_BGM = 'menu_bgm';
 // 見た目は css/base/animations.css の body.is-leaving-page。秒数は下の PAGE_LEAVE_MS が決める。
 // 戻り値: 移り終えた（または取りやめた）ときに解決する Promise
 // ─────────────────────────────────────────────
-const PAGE_LEAVE_MS = 110;
+const PAGE_LEAVE_MS = 33;
 const PAGE_LEAVE_TO = ['title', 'main-menu', 'mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'settings',
   'credits', 'changelog', 'practice-help', 'ranking', 'replays', 'stats', 'nazo'];
 const PAGE_LEAVE_FROM = PAGE_LEAVE_TO.concat(['result', 'versus-result', 'quiz-result']);
