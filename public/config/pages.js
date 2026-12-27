@@ -7,11 +7,11 @@
 
 // 外部 HTML 断片のマップ（?v= はキャッシュ対策）
 const EXTERNAL_PAGES = {
-  credits:   'pages/credits.html?v=4',
-  changelog: 'pages/changelog.html?v=9',
+  credits:   'pages/credits.html?v=5',
+  changelog: 'pages/changelog.html?v=10',
   // PRACTICEモード関連ファイルは public/practice/ にまとめている（設計 Phase6 §9.1）。
   // このマップはパスに制約が無く、'pages/' 配下である必要はない。
-  'practice-help': 'practice/help.html?v=5',
+  'practice-help': 'practice/help.html?v=6',
 };
 
 // 読み込み済みフラグ（多重 fetch 防止 / Promise を保持して重複読込を共有）
@@ -61,7 +61,7 @@ function ensureExternalPage(id) {
 // 外部ページへ遷移（読み込み完了を待ってから switchPage）
 async function openInfoPage(id) {
   await ensureExternalPage(id);
-  if (typeof switchPage === 'function') switchPage(id);
+  if (typeof navigatePage === 'function') await navigatePage(id); // 表示されてからでないと下の scrollTop が効かない
   // 再閲覧時に前回のスクロール位置（＝下＝古い履歴）が残らないよう先頭へ戻す
   const page = document.getElementById(id + '-page');
   if (page) {

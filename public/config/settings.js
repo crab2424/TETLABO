@@ -1179,7 +1179,7 @@ async function requestLeaveSettings() {
   //   navigation.js側のswitchPage()も同じ理由で先頭で呼んでいるのに合わせる）
   if (typeof stopListeningBind === 'function') stopListeningBind();
   const dest = window._prevPage || 'main-menu';
-  if (!isSettingsDirty()) { switchPage(dest); return; }
+  if (!isSettingsDirty()) { navigatePage(dest); return; }
 
   const choice = await TetDialog.choose({
     title: 'UNSAVED CHANGES',
@@ -1191,8 +1191,8 @@ async function requestLeaveSettings() {
     ],
     initial: 'save',
   });
-  if (choice === 'save') { saveSettings({ silent: true }); switchPage(dest); }
-  else if (choice === 'discard') { revertSettings(); switchPage(dest); }
+  if (choice === 'save') { saveSettings({ silent: true }); navigatePage(dest); }
+  else if (choice === 'discard') { revertSettings(); navigatePage(dest); }
   // cancel（またはダイアログが値なしで閉じた場合）: SETTINGS画面に留まる
 }
 

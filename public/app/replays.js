@@ -344,7 +344,7 @@ const ReplaysPage = {
 
     back() {
         this.focusKey = null;
-        if (typeof switchPage === 'function') switchPage('main-menu');
+        if (typeof navigatePage === 'function') navigatePage('main-menu');
     },
 
     // switchPage('replays') の後（ReplayManager.onSwitchPage から opts.open）と、絞り込み・★・削除の後。

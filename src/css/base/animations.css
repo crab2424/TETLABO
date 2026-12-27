@@ -312,3 +312,16 @@ body::after {
 .page-fade {
     animation: pageFade 0.3s ease-out both;
 }
+
+/* メニュー系の画面を移るときの退場（app/navigation.js の navigatePage）。
+   透明度だけを動かす（.page を transform で動かすと、中の position:fixed の位置がずれる）。
+   #header-area は設定画面のときだけ出る .page の外の見出し */
+body.is-leaving-page .page.active,
+body.is-leaving-page #header-area {
+    animation: pageLeave var(--page-leave, 110ms) ease-in both;
+    pointer-events: none;
+}
+@keyframes pageLeave {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}

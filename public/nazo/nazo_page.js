@@ -608,7 +608,7 @@ window.NazoPage = (() => {
         for (const k of Object.keys(arranged)) delete arranged[k];
         for (const k of Object.keys(swapped)) delete swapped[k];
         await window.Nazo.reset();
-        switchPage('title');
+        navigatePage('title');
     }
 
     return { open, render, select, showTab, confirmReset, paper, block };

@@ -5,12 +5,12 @@
 // VS SETTINGSページへ遷移
 function goToVsSettings() {
   renderVsSettingsPage();
-  switchPage('vs-settings');
+  navigatePage('vs-settings');
 }
 
 // VS SETTINGSページから戻る
 function backFromVsSettings() {
-  switchPage('versus-check');
+  navigatePage('versus-check');
 }
 // ─────────────────────────────────────────────
 // 対戦の種類を切り替える（'standard' = 通常 VERSUS / 'zone' = ZONE BATTLE）。
@@ -41,7 +41,7 @@ function goToVersusCheck() {
     setVersusCpuRule(_standardVersusRules.cpu);
     _standardVersusRules = null;
   }
-  switchPage('versus-check');
+  navigatePage('versus-check');
 }
 
 // ホームの ZONE BATTLE（設計 source_assets/memory/mode/tet_zone/tetlabo-zone-battle-design.md §2.2 案 A）
@@ -50,7 +50,7 @@ function goToZoneBattleCheck() {
   setVersusBattle('zone');
   setVersusPlayerRule('tet');
   setVersusCpuRule('tet');
-  switchPage('versus-check');
+  navigatePage('versus-check');
 }
 
 // 確認画面の見出し・説明・ルール欄を対戦の種類に合わせる
@@ -231,7 +231,7 @@ function _versusBackPage() {
 }
 
 function versusResultBack() {
-  switchPage(_versusBackPage());
+  navigatePage(_versusBackPage());
 }
 
 // ─── MOD（隠し機能を使った対戦の印。ロードマップ G・設計 source_assets/memory/versions/v2.6.0~/tetlabo-v2.6.1-design.md §1）───

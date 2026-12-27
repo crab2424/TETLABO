@@ -235,7 +235,66 @@ function resetPageScroll() {
 // NAZO の画面の曲。専用の曲を足すときは core/base.js の registerBgm に登録し、その名前に替える
 const NAZO_BGM = 'menu_bgm';
 
+// ─────────────────────────────────────────────
+// navigatePage  メニュー系の画面どうしの移動。今の画面を短く消してから switchPage する
+//
+// ★ switchPage 自体は即時のまま（ゲームの開始・リザルト・リプレイ・オンラインなど、呼んだ直後に
+//   切り替わっている前提の所が多い）。ボタンと ESC で画面を移るときだけこちらを使う。
+// ★ 新旧の画面は同時に出さない（縦に積まれて次の画面が下へ押し出される）。動かすのは透明度だけ
+//   （.page を transform で動かすと、中の position:fixed の基準が変わって位置がずれる）。
+// 見た目は css/base/animations.css の body.is-leaving-page。秒数は下の PAGE_LEAVE_MS が決める。
+// 戻り値: 移り終えた（または取りやめた）ときに解決する Promise
+// ─────────────────────────────────────────────
+const PAGE_LEAVE_MS = 110;
+const PAGE_LEAVE_TO = ['title', 'main-menu', 'mode-check', 'versus-check', 'vs-settings', 'quiz-check', 'settings',
+  'credits', 'changelog', 'practice-help', 'ranking', 'replays', 'stats', 'nazo'];
+const PAGE_LEAVE_FROM = PAGE_LEAVE_TO.concat(['result', 'versus-result', 'quiz-result']);
+let _pageLeave = null; // 退場中 { timer, done }
+
+function _endPageLeave() {
+  if (!_pageLeave) return;
+  const { timer, done } = _pageLeave;
+  _pageLeave = null;
+  clearTimeout(timer);
+  document.body.classList.remove('is-leaving-page');
+  done();
+}
+
+function navigatePage(pageId) {
+  if (_pageLeave) return _pageLeave.promise; // 退場中の 2 回目の移動は受けない
+  const from = document.querySelector('.page.active');
+  const fromId = from ? from.id.replace(/-page$/, '') : '';
+  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still || fromId === pageId || !PAGE_LEAVE_FROM.includes(fromId) || !PAGE_LEAVE_TO.includes(pageId)) {
+    switchPage(pageId);
+    return Promise.resolve();
+  }
+  let done;
+  const promise = new Promise((resolve) => { done = resolve; });
+  const timer = setTimeout(() => {
+    // switchPage を通らずに画面が替わっていたら（オンライン）、後から上書きしない
+    if (from.classList.contains('active')) switchPage(pageId); // 中で _endPageLeave が走る
+    else _endPageLeave();
+  }, PAGE_LEAVE_MS);
+  _pageLeave = { timer, done, promise };
+  document.body.style.setProperty('--page-leave', PAGE_LEAVE_MS + 'ms');
+  document.body.classList.add('is-leaving-page');
+  return promise;
+}
+
+// 退場中のキー（パッドの合成キーも）とクリックは捨てる。消えかけの画面のボタンや START を押させない
+// （クリックは CSS の pointer-events: none だけでは止まらない。登場の途中の要素は menuEnter が auto にしている）
+for (const type of ['keydown', 'click']) {
+  window.addEventListener(type, (e) => {
+    if (!_pageLeave || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+}
+
 function switchPage(pageId) {
+  _endPageLeave(); // 退場の途中で別の移動が割り込んだら、そちらを優先する
+
   // キーコンフィグの入力待ち状態を残したまま設定画面から離れると、
   // focus_nav.js のキーボードナビが「待機中バッジあり」判定のまま全ページで停止してしまう。
   // ページ遷移のたびに必ず解除しておく（待機していなければ何もしない）。
@@ -419,9 +478,9 @@ function goToModeCheck(modeId) {
   currentGameMode = GAME_MODES[modeId] || GAME_MODES.marathon;
   
   if (modeId === 'quiz') {
-    switchPage('quiz-check');
+    navigatePage('quiz-check');
   } else {
-    switchPage('mode-check');
+    navigatePage('mode-check');
   }
 }
 
@@ -707,9 +766,9 @@ function renderModeCheck() {
   const backBtn = document.querySelector('#mode-check-buttons .btn-secondary');
   if (backBtn) {
     if (mode.id === 'quiz') {
-      backBtn.setAttribute('onclick', "switchPage('quiz-check')");
+      backBtn.setAttribute('onclick', "navigatePage('quiz-check')");
     } else {
-      backBtn.setAttribute('onclick', "switchPage('main-menu')");
+      backBtn.setAttribute('onclick', "navigatePage('main-menu')");
     }
   }
 
@@ -1004,7 +1063,7 @@ window.testGarbage = function(lines) {
   if (!titlePage) return;
 
   titlePage.addEventListener('click', function () {
-    switchPage('main-menu');
+    navigatePage('main-menu');
   });
 
   document.addEventListener('keydown', function onTitleKey(e) {
@@ -1015,7 +1074,7 @@ window.testGarbage = function(lines) {
     // メインメニュー先頭ボタン(MARATHON)を起動してしまうのを防ぐ
     e.preventDefault();
     e.stopImmediatePropagation();
-    switchPage('main-menu');
+    navigatePage('main-menu');
   }, true);
 
   // 初期ロード時（HTMLのactiveクラスで表示）もメニューと同じ登場演出を再生

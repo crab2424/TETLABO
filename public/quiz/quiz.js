@@ -1243,7 +1243,7 @@ async function renderQuizCheck() {
         btn.onclick = () => {
             currentQuizLevel = level;
             // 【変更】ゲームを即座に開始せず、選択したレベルを保持して準備画面（mode-check）へ遷移する
-            switchPage('mode-check');
+            navigatePage('mode-check');
         };
         listEl.appendChild(btn);
     };
