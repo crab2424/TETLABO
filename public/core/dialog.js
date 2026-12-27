@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────
 const TetDialog = (() => {
     let activeResolve = null;
+    let clearTimer = 0;      // 退場が終わったら中身を消す予約
     let prevPageId = null;   // ダイアログを開く直前にアクティブだった FocusNav ページ
 
     function root() {
@@ -16,9 +17,12 @@ const TetDialog = (() => {
 
     function close(value) {
         const r = root();
-        if (!r) return;
+        if (!r || !r.classList.contains('is-open')) return; // 退場中のボタンからは二重に閉じない
         r.classList.remove('is-open');
-        r.innerHTML = '';
+        // 退場（components/overlay-motion.css の 0.13 秒）の間は中身を残す。フォーカスだけ先に外す
+        if (r.contains(document.activeElement)) document.activeElement.blur();
+        clearTimeout(clearTimer);
+        clearTimer = setTimeout(() => { r.innerHTML = ''; }, 200);
         // online の Modal.hideModal() と同じ理由: 開く前のページへ明示的に activate し直す。
         // deactivate() だけだと FocusNav がどこにも属さないまま固定され、以後キー操作が
         // 一切効かなくなる（設計 source_assets/memory/tetlabo-v2.2.1-design.md §3.4(a) 参照）。
@@ -92,6 +96,7 @@ const TetDialog = (() => {
             });
             card.appendChild(btnRow);
 
+            clearTimeout(clearTimer); // 退場の途中で開き直した
             r.innerHTML = '';
             r.appendChild(card);
             r.classList.add('is-open');

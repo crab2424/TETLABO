@@ -11,6 +11,13 @@ export const ToastColor = {
 } as const;
 type ToastColor = typeof ToastColor[keyof typeof ToastColor];
 
+/** 退場して消す。終わりの状態を保ち（forwards）、消える直前にちらつかないようにする */
+const dismissToast = (toastElement: HTMLElement): void => {
+  toastElement.style.animation = "fadeout 0.3s ease-in forwards";
+  toastElement.style.pointerEvents = "none";
+  setTimeout(() => toastElement.remove(), 300);
+};
+
 /**
  * トーストメッセージを表示する
  * @param title メッセージタイトル
@@ -28,12 +35,7 @@ export const showToast = (title: string, message: string, color: ToastColor): vo
       <div>{title}</div>
       <div onclick={() => {
         const toastElement = document.getElementById(`global-toast-${toastId}`) as HTMLDivElement | null;
-        if (toastElement) {
-          toastElement.style.animation = "fadeout 0.5s ease";
-          setTimeout(() => {
-            toastElement.remove();
-          }, 500);
-        }
+        if (toastElement) dismissToast(toastElement);
       }} style={{
         cursor: "pointer"
       }}>×</div>
@@ -46,15 +48,6 @@ export const showToast = (title: string, message: string, color: ToastColor): vo
 
   setTimeout(() => {
     const toastElement = document.getElementById(`global-toast-${toastId}`) as HTMLDivElement | null;
-    if (toastElement) {
-      toastElement.style.animation = "fadeout 0.5s ease";
-      setTimeout(() => {
-        try {
-          toastElement.remove();
-        } catch (e) {
-          ;
-        }
-      }, 500);
-    }
+    if (toastElement) dismissToast(toastElement);
   }, 5000);
 };

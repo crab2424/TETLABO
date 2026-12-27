@@ -1,5 +1,6 @@
 /* ─────────────────────────────────────────────
-   重ねて出る画面（ポーズ・アカウント・リプレイの各画面・ツモ順エディタ）の出現と退場
+   重ねて出る画面（ポーズ・アカウント・リプレイの各画面・ツモ順エディタ・確認ダイアログ・
+   オンラインのモーダル）の出現と退場
 
    ★ 閉じる処理（.active を外す・キー操作を元の画面へ戻す・ゲームを再開する）は今までどおり
      その場で終わり、見た目だけが display の遷移（allow-discrete）で少し残る。JS は待たない。
@@ -7,7 +8,10 @@
    ★ allow-discrete / @starting-style に未対応のブラウザでは、即時に出て即時に消える。
    ★ 画面から画面への受け渡し（リプレイの PAUSE ⇔ 印・枝・情報）は、幕が二重になって暗くなるので
      動かさない。html.overlay-swap を core/replay.js の _swapOverlay が付け外しする。
-   対象を増やすときは、下の :is() の並びすべてに足す。
+   ★ 中身を作り直すもの（core/dialog.js・online.tsx の Modal）は、退場が終わってから中身を消す
+     （どちらも 200ms 後。--overlay-out を延ばすときは合わせて延ばす）。続けて次を開くときは
+     同じ処理の中で開き直すので、幕は途切れずカードだけが入れ替わる。
+   対象を増やすときは、下の :is() の並びすべてに足す（開いた印のクラスが .active でないものは個別に並べる）。
 ───────────────────────────────────────────── */
 :root {
   --overlay-in: 0.15s;
@@ -16,7 +20,7 @@
 
 :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
     #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
-    #replay-branches-overlay, #replay-info-overlay) {
+    #replay-branches-overlay, #replay-info-overlay, #app-dialog, #online-modal-container) {
   opacity: 0;
   pointer-events: none;
   transition:
@@ -25,7 +29,9 @@
 }
 :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
     #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
-    #replay-branches-overlay, #replay-info-overlay).active {
+    #replay-branches-overlay, #replay-info-overlay).active,
+#app-dialog.is-open,
+#online-modal-container.online-modal-active {
   opacity: 1;
   pointer-events: auto;
   transition: opacity var(--overlay-in) ease-out;
@@ -33,7 +39,9 @@
 @starting-style {
   :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
       #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
-      #replay-branches-overlay, #replay-info-overlay).active {
+      #replay-branches-overlay, #replay-info-overlay).active,
+  #app-dialog.is-open,
+  #online-modal-container.online-modal-active {
     opacity: 0;
   }
 }
@@ -44,7 +52,7 @@
   --overlay-out: 0.09s;
 }
 
-/* カード: 出現は dialogEnter、退場はその逆（アカウントの出現は account.css） */
+/* カード: 出現は dialogEnter、退場はその逆（アカウント・確認ダイアログ・オンラインの出現は各 CSS） */
 @keyframes dialogLeave {
   from { transform: none; }
   to { transform: scale(0.96) translateY(6px); }
@@ -53,7 +61,9 @@
   animation: dialogEnter var(--overlay-in) ease-out both;
 }
 :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
-    #replay-pause-overlay):not(.active) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card) {
+    #replay-pause-overlay):not(.active) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card),
+#app-dialog:not(.is-open) > .app-dialog-card,
+#online-modal-container:not(.online-modal-active) > :is(.ol-dialog, .online-settings-modal) {
   animation: dialogLeave var(--overlay-out) ease-in both;
 }
 
@@ -76,14 +86,18 @@ html.overlay-swap :is(#replay-pause-overlay, #replay-result-overlay, #replay-mar
 @media (prefers-reduced-motion: reduce) {
   :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
       #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
-      #replay-branches-overlay, #replay-info-overlay),
+      #replay-branches-overlay, #replay-info-overlay, #app-dialog, #online-modal-container),
   :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
       #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
-      #replay-branches-overlay, #replay-info-overlay).active {
+      #replay-branches-overlay, #replay-info-overlay).active,
+  #app-dialog.is-open,
+  #online-modal-container.online-modal-active {
     transition: none;
   }
   :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
-      #replay-pause-overlay) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card) {
+      #replay-pause-overlay) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card),
+  #app-dialog > .app-dialog-card,
+  #online-modal-container > :is(.ol-dialog, .online-settings-modal) {
     animation: none !important;
   }
   .puyo-chain-text {

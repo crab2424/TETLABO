@@ -384,11 +384,19 @@ function syncOnlineTopFocus(preserveKey?: string | null, opts?: { fresh?: boolea
 }
 
 class Modal {
+  /** 退場が終わったら中身を消す予約 */
+  private static clearTimer = 0;
+
+  static isOpen(): boolean {
+    return !!document.getElementById("online-modal-container")?.classList.contains("online-modal-active");
+  }
+
   static showModal(content: HTMLElement) {
     const modalContainer = document.getElementById("online-modal-container");
     if (!modalContainer) {
       throw new Error("Failed to find modal container element");
     }
+    window.clearTimeout(Modal.clearTimer); // 退場の途中で開き直した
     modalContainer.replaceChildren(content);
     modalContainer.classList.add("online-modal-active");
     ensureOnlineTopFocusPage();
@@ -434,8 +442,11 @@ class Modal {
       throw new Error("Failed to find modal container element");
     }
     modalContainer.classList.remove("online-modal-active");
+    // 退場の間は中身が残るので、押したボタンや入力欄のフォーカスを先に外す
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && modalContainer.contains(focused)) focused.blur();
     // モーダルは常にonline-topの上に開く前提。閉じたらフォーカスを元の画面へ返す
-    // （モーダルの内容はここで消えるため、二度と参照できなくなる前に必ず戻す）。
+    // （モーダルの内容はこのあと消えるため、二度と参照できなくなる前に必ず戻す）。
     // ★ syncOnlineTopFocus() は使わない: その関数は「アクティブページが既に online-modal
     //   なら何もしない」ガードを持つ（＝他のrender関数がモーダル表示中に誤って呼んで
     //   フォーカスを奪わないための保護）。しかしここは online-modal から抜ける瞬間そのものなので
@@ -443,7 +454,9 @@ class Modal {
     //   戻らず、以降キー操作が一切効かなくなる不具合があった。ここでは直接 activate する。
     ensureOnlineTopFocusPage();
     focusNav()?.activate("online-top");
-    modalContainer.replaceChildren();
+    // 退場（components/overlay-motion.css の 0.13 秒）が終わってから中身を消す
+    window.clearTimeout(Modal.clearTimer);
+    Modal.clearTimer = window.setTimeout(() => modalContainer.replaceChildren(), 200);
   }
 
   static async alert(
@@ -632,7 +645,7 @@ class Modal {
       };
       const onKey = (e: KeyboardEvent) => {
         // 別のダイアログに置き換わった・ページを離れたときは、キーを奪うのをやめるだけ
-        if (!modalContent.isConnected) { cleanup(); return; }
+        if (!modalContent.isConnected || !Modal.isOpen()) { cleanup(); return; }
         let handled = true;
         if (e.key === "Enter") { if (!e.repeat) finish(values.join("")); }
         else if (e.key === "Escape") finish(null);

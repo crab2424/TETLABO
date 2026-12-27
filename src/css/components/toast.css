@@ -44,3 +44,9 @@
     transform: translateY(20px);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none !important;
+  }
+}
