@@ -1637,6 +1637,8 @@
         }
         activate(overlayId);
       } else if (active && active.pageId === overlayId) {
+        // 退場の間は表示が残るので、押したボタンにブラウザのフォーカスも残る。次の Space / Enter で押されないよう外す
+        if (overlay.contains(document.activeElement)) document.activeElement.blur();
         const stillOpen = overlayWatchers.find(w => w.overlayId !== overlayId && w.isOpen());
         const back = returnPageId;
         returnPageId = null;

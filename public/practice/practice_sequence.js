@@ -269,7 +269,11 @@ const PracticeSequence = (() => {
         }
         editor = null;
         const modal = document.getElementById('practice-seq-modal');
-        if (modal) modal.classList.remove('active');
+        if (modal) {
+            modal.classList.remove('active');
+            // 退場の間は表示が残るので、押したボタンのフォーカスを外す
+            if (modal.contains(document.activeElement)) document.activeElement.blur();
+        }
         if (window.FocusNav) window.FocusNav.suspended = false;
         _removeKeyHandler();
         if (typeof renderModeCheck === 'function') renderModeCheck();

@@ -1,0 +1,92 @@
+/* ─────────────────────────────────────────────
+   重ねて出る画面（ポーズ・アカウント・リプレイの各画面・ツモ順エディタ）の出現と退場
+
+   ★ 閉じる処理（.active を外す・キー操作を元の画面へ戻す・ゲームを再開する）は今までどおり
+     その場で終わり、見た目だけが display の遷移（allow-discrete）で少し残る。JS は待たない。
+     残っている間は pointer-events: none なので、下の画面のクリックを奪わない。
+   ★ allow-discrete / @starting-style に未対応のブラウザでは、即時に出て即時に消える。
+   ★ 画面から画面への受け渡し（リプレイの PAUSE ⇔ 印・枝・情報）は、幕が二重になって暗くなるので
+     動かさない。html.overlay-swap を core/replay.js の _swapOverlay が付け外しする。
+   対象を増やすときは、下の :is() の並びすべてに足す。
+───────────────────────────────────────────── */
+:root {
+  --overlay-in: 0.15s;
+  --overlay-out: 0.13s;
+}
+
+:is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+    #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+    #replay-branches-overlay, #replay-info-overlay) {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--overlay-out) ease-in,
+    display var(--overlay-out) allow-discrete;
+}
+:is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+    #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+    #replay-branches-overlay, #replay-info-overlay).active {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--overlay-in) ease-out;
+}
+@starting-style {
+  :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+      #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+      #replay-branches-overlay, #replay-info-overlay).active {
+    opacity: 0;
+  }
+}
+
+/* RESUME の瞬間から試合が動くので、盤面に幕が残る時間を短くする */
+#pause-overlay,
+#versus-pause-overlay {
+  --overlay-out: 0.09s;
+}
+
+/* カード: 出現は dialogEnter、退場はその逆（アカウントの出現は account.css） */
+@keyframes dialogLeave {
+  from { transform: none; }
+  to { transform: scale(0.96) translateY(6px); }
+}
+.active > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card) {
+  animation: dialogEnter var(--overlay-in) ease-out both;
+}
+:is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+    #replay-pause-overlay):not(.active) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card) {
+  animation: dialogLeave var(--overlay-out) ease-in both;
+}
+
+/* 連鎖文字(puyo)はどの画面よりも手前にある。隠すのは即時（pause.css・replay.css）、
+   戻すのは幕が消えてからにして、消えかけのカードの上に文字が出ないようにする */
+.puyo-chain-text {
+  transition: visibility 0s linear 0.13s;
+}
+body:has(:is(#pause-overlay, #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+    #replay-branches-overlay, #replay-info-overlay).active) .puyo-chain-text {
+  transition: none;
+}
+
+/* 受け渡し中 */
+html.overlay-swap :is(#replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+    #replay-branches-overlay, #replay-info-overlay) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+      #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+      #replay-branches-overlay, #replay-info-overlay),
+  :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+      #replay-pause-overlay, #replay-result-overlay, #replay-marks-overlay,
+      #replay-branches-overlay, #replay-info-overlay).active {
+    transition: none;
+  }
+  :is(#pause-overlay, #versus-pause-overlay, #account-modal, #practice-seq-modal,
+      #replay-pause-overlay) > :is(#pause-modal, .replay-pause-modal, .practice-seq-modal-card, .account-modal-card) {
+    animation: none !important;
+  }
+  .puyo-chain-text {
+    transition: none;
+  }
+}

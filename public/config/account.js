@@ -390,7 +390,11 @@
 
     function closeModal() {
         const modal = document.getElementById('account-modal');
-        if (modal) modal.classList.remove('active');
+        if (modal) {
+            modal.classList.remove('active');
+            // 退場の間は表示が残るので、押したボタンのフォーカスを外す
+            if (modal.contains(document.activeElement)) document.activeElement.blur();
+        }
         if (window.FocusNav) {
             window.FocusNav.deactivate();
             if (prevPageId) window.FocusNav.activate(prevPageId);

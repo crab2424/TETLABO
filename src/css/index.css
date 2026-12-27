@@ -42,6 +42,9 @@
 @import "./pages/zone.css";
 @import "./pages/nazo.css";
 
+/* 各画面の #id 指定（display・背景）より後に置く */
+@import "./components/overlay-motion.css";
+
 @import "./base/focus.css";
 
 @import "./base/utilities.css";

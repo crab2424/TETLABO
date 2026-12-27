@@ -2704,6 +2704,17 @@ const ReplayManager = {
         if (bf) for (const prefix of ['', 'player-', 'cpu-']) bf.clearFieldFinish(prefix);
     },
 
+    // PAUSE ⇔ 印・枝・情報の画面の受け渡し。両方が動くと幕が二重になって一瞬暗くなるので、この切り替えだけ
+    // 出現・退場を止める（components/overlay-motion.css）。同じ処理の中で閉じて開き終えてから戻す
+    _swapOverlay() {
+        const root = document.documentElement;
+        root.classList.add('overlay-swap');
+        queueMicrotask(() => {
+            void document.body.offsetWidth; // 動かさない指定のまま見た目を確定させてから外す
+            root.classList.remove('overlay-swap');
+        });
+    },
+
     // resume: 閉じたあと再生する（ポーズキーで閉じたときの「開く前に再生していたら」）
     _closePause(resume) {
         let closed = false;
@@ -3086,6 +3097,7 @@ const ReplayManager = {
         const fromPause = this._pauseOpen();
         if (fromPause) {
             this._mkBack = { pause: true, resume: this._pauseResume };
+            this._swapOverlay();
             this._closePause(false);
         } else {
             this._mkBack = { pause: false, resume: p.state === 'play' || (p.state === 'seek' && p.seekResume === 'play') };
@@ -3118,6 +3130,7 @@ const ReplayManager = {
         this._mkBack = null;
         if (how !== 'back' || !back || !this.player) return;
         if (back.pause) {
+            this._swapOverlay();
             this._openPause('replay-pause-marks');
             this._pauseResume = back.resume; // 止めて開き直したので、PAUSE を開く前の状態を戻す
         } else if (back.resume) {
@@ -3348,6 +3361,7 @@ const ReplayManager = {
         const fromPause = this._pauseOpen();
         if (fromPause) {
             this._brBack = { pause: true, resume: this._pauseResume };
+            this._swapOverlay();
             this._closePause(false);
         } else {
             this._brBack = { pause: false, resume: p.state === 'play' || (p.state === 'seek' && p.seekResume === 'play') };
@@ -3390,6 +3404,7 @@ const ReplayManager = {
         this._br = null;
         if (how !== 'back' || !back || !this.player) return;
         if (back.pause) {
+            this._swapOverlay();
             this._openPause('replay-pause-branches');
             this._pauseResume = back.resume;
         } else if (back.resume) {
@@ -3574,6 +3589,7 @@ const ReplayManager = {
         const fromPause = this._pauseOpen();
         if (fromPause) {
             this._infoBack = { pause: true, resume: this._pauseResume };
+            this._swapOverlay();
             this._closePause(false);
         } else {
             this._infoBack = { pause: false, resume: p.state === 'play' || (p.state === 'seek' && p.seekResume === 'play') };
@@ -3631,6 +3647,7 @@ const ReplayManager = {
         this._infoBack = null;
         if (how !== 'back' || !back || !this.player) return;
         if (back.pause) {
+            this._swapOverlay();
             this._openPause();
             this._pauseResume = back.resume;
         } else if (back.resume) {
