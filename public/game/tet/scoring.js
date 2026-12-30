@@ -88,7 +88,7 @@ Object.assign(Game.prototype, {
         }
 
         // ZONE の発動中は点をためておき、終了時に倍率をかけて足す。ライン数・レベルも動かさない
-        // （ZONE で消した段は lines に数えない。設計 tetlabo-zone-design.md §5.2・§5.4）
+        // （VERSUS は終了時に段数をまとめて lines へ足す。zone.js _endZone。シングルは足さない。設計 tetlabo-zone-design.md §5.2・§5.4）
         if (this.zoneActive) {
             this.zoneScorePool += Math.floor(lineScore + renBonus);
         } else {

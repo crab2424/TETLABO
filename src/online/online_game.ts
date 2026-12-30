@@ -3178,7 +3178,10 @@ export class OnlineGameController {
       selfPrimaryLabel: this.myRule === "puyo" ? "MAX CHAIN" : "LINES",
       selfPrimaryValue: this.myRule === "puyo"
         ? (typeof this.game?.chainMax === "number" ? this.game.chainMax : null)
-        : (typeof this.game?.lines === "number" ? this.game.lines : null),
+        : // ZONE の発動中に終わったら、消した段もその時点で足した扱い（tet/zone.js zoneResultTotals）
+          (typeof this.game?.lines === "number"
+            ? this.game.lines + (this.game.zoneEnabled ? (this.game.zoneResultTotals?.().extraLines ?? 0) : 0)
+            : null),
       round: this.lifecycle.snapshot().round,
       target: this.lifecycle.snapshot().target,
       score: this.roomInfo.players.map(([id, name]) =>

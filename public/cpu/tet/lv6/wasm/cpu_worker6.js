@@ -33,14 +33,15 @@ self.Module = {
     //   ★v=25: §22 の直し（出現位置をふさいで終えるのは時間切れより 2 手以上早いときだけ・終了時の火力の相殺込みで安全を見る）
     //   ★v=28: DAMAGE ON CLEAR が OFF の試合で、着弾の選び直しが消す手を安全と読む（garbageFlags。2026-11-26）
     //   ★v=31: 天井をゲームの topLimit に合わせる（setCeilingWasm・BFS の表を上へ広げた。2026-12-08）
-    locateFile: function(path) { return path + '?v=31'; },
+    //   ★v=32: ZONE の前半（10 段未満）は段の価値を足さない（設計 §25。2026-12-30）
+    locateFile: function(path) { return path + '?v=32'; },
     onRuntimeInitialized: function() {
         wasmReady = true;
         self.postMessage({ type: 'ready' });
     }
 };
 
-importScripts('cpu_wasm6.js?v=31');  // ★ 2026-12-08 天井をゲームに合わせる（setCeilingWasm）
+importScripts('cpu_wasm6.js?v=32');  // ★ 2026-12-30 ZONE の前半は段の価値を足さない／ 2026-12-08 天井をゲームに合わせる（setCeilingWasm）
 //  // ★ 2026-11-29 重み [39] holeWellMask 追加（ZONE 表は [40..]）／2026-11-26 searchBestMoveWasm の最後に garbageFlags（DAMAGE ON CLEAR）
 // （前回 v=27）  // ★ 2026-11-23 VS 設定の HOLD なし（canHold=0・holdType=-1）で先行ホールドも読まない（v2.6.2 A）
 // （前回）★再ビルドのキャッシュバスト（getAllPlacements世代スタンプ化, v=15）

@@ -187,6 +187,24 @@ const zoneIsVsPrefix = (pre) => pre === 'player' || pre === 'cpu' || /^ol-(p|opp
 const ZONE_TOP_LIMIT = -20;
 Game.prototype.topLimit = TET_TOP_LIMIT;
 
+// 終了の光（上が透明・下が白）を焼いた小さな絵。描くときは縦横に伸ばす。
+// 盤面のキャンバスへグラデーションを直接塗ると、初めての 1 回だけ GPU のシェーダー作りで 150ms ほど画面が止まる
+// （2026-12-30 計測）。willReadFrequently は、この絵そのものを GPU で塗らないため
+let _zoneEndLight = null;
+function zoneEndLightImage() {
+    if (_zoneEndLight) return _zoneEndLight;
+    const cv = document.createElement('canvas');
+    cv.width = 4;
+    cv.height = 256;
+    const c = cv.getContext('2d', { willReadFrequently: true });
+    const grad = c.createLinearGradient(0, 0, 0, cv.height);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(1, 'rgba(255,255,255,1)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, cv.width, cv.height);
+    return (_zoneEndLight = cv);
+}
+
 Object.assign(Game.prototype, {
 
     // 試合の頭（_initGameState）で呼ぶ。終了の予約も取り消す
@@ -204,6 +222,9 @@ Object.assign(Game.prototype, {
         // 版 20 から: シングルも満タン超えを持ち越す・フェーズの換算は「1/4 の数は割合、端数は段数のまま」
         // （19 以下の録画は従来どおり＝シングルは持ち越さない・メーター全体を割合で換算。core/replay.js REPLAY_ENGINE_VERSION 20）
         this._zoneV20 = recEngine >= 20;
+        // 版 28 から: VERSUS（ONLINE も）は終了時に ZONE の段数を lines へまとめて足す（27 以下の録画は足さない）
+        this._zoneLinesOn = vs && recEngine >= 28;
+        this.zoneLinesAdded = 0;     // そのうち lines へ足した合計（成績 STATS の通常ラインから引く。config/stats.js）
         this.topLimit = tall ? ZONE_TOP_LIMIT : TET_TOP_LIMIT;
         // ZONE BATTLE のフェーズ（0 = フェーズなし。§3）。ON なら ZONE CHARGE / ZONE TIME の代わりにフェーズの表の値
         this.matchPhase = (vs && this.vsZonePhase === true) ? 1 : 0;
@@ -251,7 +272,7 @@ Object.assign(Game.prototype, {
         this.zoneStartAt = 0;
         this.zoneDurationMs = 0;
         this.zoneScorePool = 0;      // 発動中にためた点（終了時に倍率をかけて足す）
-        this.zoneLinesTotal = 0;     // 1 局の ZONE 段の合計（lines とは別に数える。§5.4）
+        this.zoneLinesTotal = 0;     // 1 局の ZONE 段の合計（§5.4）
         this.zoneBest = 0;           // 1 回の最大
         this.zoneCount = 0;          // 発動した回数
         // 成績（STATS）用: 発動していた時間の合計と、ZONE で出した火力（補正込み / 火力補正を外したもの）。
@@ -270,6 +291,7 @@ Object.assign(Game.prototype, {
     // 発動していた時間・消した段数・（VERSUS は）終了時に出るはずだった火力を足す。盤面や状態は変えない
     // （録画のハッシュ・再生の続きに響かないように、読むだけ）。extraAtk / extraAtkRaw は足したぶんの火力
     // （APM・火力の合計にも足す。シングルの火力は発動中に数え済みなので 0）
+    // extraLines は終了時に lines へ足すはずだった段数（VERSUS だけ。LINES・LPM の表示に足す）
     zoneResultTotals() {
         const t = {
             count: this.zoneCount || 0,
@@ -280,10 +302,12 @@ Object.assign(Game.prototype, {
             atkRaw: this.zoneAtkRawTotal || 0,
             extraAtk: 0,
             extraAtkRaw: 0,
+            extraLines: 0,
         };
         if (!this.zoneActive) return t;
         const n = this.zoneLines || 0;
         t.lines += n;
+        if (this._zoneLinesOn) t.extraLines = n;
         if (n > t.best) t.best = n;
         t.ms += Math.max(0, this.clock.now() - this.zoneStartAt);
         if (this.isVersusMode) {
@@ -589,11 +613,16 @@ Object.assign(Game.prototype, {
                 if (this.mino.y > this.lowestY) this.lowestY = this.mino.y;
             }
         }
-        // 3. スコア（§5.2）。lines・レベルは変えない（§5.4）
+        // 3. スコア（§5.2）。シングルは lines・レベルを変えない（§5.4。ゴールに近づけない）
         const mult = 1 + (n >= 8 ? 1 : 0) + (this.zoneCharge === 4 ? 1 : 0);
         const bonus = Math.floor(this.zoneScorePool * mult) + n * 100;
         this.score += bonus;
         this.zoneLinesTotal += n;
+        // VERSUS は消した段数をまとめて lines に足す（LINES・LPM の表示だけに効く。レベル・メーターには足さない）
+        if (this._zoneLinesOn) {
+            this.lines += n;
+            this.zoneLinesAdded += n;
+        }
         if (n > this.zoneBest) this.zoneBest = n;
         // VERSUS: 発動中にためた通常火力＋表の火力（マージン中は倍率つき）でかたまりを作り、まず相殺、
         // 余りをかたまりごとに送る（VERSUS 編 §2.2・§11）
@@ -883,11 +912,7 @@ Object.assign(Game.prototype, {
                 const h = rows * BLOCK_SIZE;
                 ctx.save();
                 ctx.globalAlpha = (1 - k) * 0.75;
-                const grad = ctx.createLinearGradient(0, ROWS_COUNT * BLOCK_SIZE - h * (1 + k), 0, ROWS_COUNT * BLOCK_SIZE);
-                grad.addColorStop(0, 'rgba(255,255,255,0)');
-                grad.addColorStop(1, 'rgba(255,255,255,1)');
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, ROWS_COUNT * BLOCK_SIZE - h * (1 + k), SCREEN_WIDTH, h * (1 + k));
+                ctx.drawImage(zoneEndLightImage(), 0, ROWS_COUNT * BLOCK_SIZE - h * (1 + k), SCREEN_WIDTH, h * (1 + k));
                 ctx.restore();
                 this.requestRedraw();
             }

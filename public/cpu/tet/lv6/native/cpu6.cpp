@@ -71,6 +71,10 @@ static bool g_zoneNoLockOut = false;
 static int  g_zoneMovesLeft = 0;
 static int  g_zoneIncoming  = 0;
 static bool g_zoneNear      = false;
+// §25: 前半（終盤でなく、ZONE 段がこの段数未満）は段の価値を足さず、ふだんと同じ点で T-Spin・4 ラインを狙う。
+//   段の価値はマージン・火力補正の倍率ごと大きくなるので、倍率がかかるほど 1〜2 段消しが T-Spin より上に来ていた
+static const int ZONE_EARLY_LINES  = 10;
+static bool g_zoneEarly     = false;
 static const int ZONE_LINE_BONUS   = 4000; // 終盤: 1 段消すごとの加点（4 ライン 1000・TSD 2560 より上＝段数が第一、火力は次点）
 static const int ZONE_NEAR_HEIGHT  = 16;   // 終盤とみなす高さ（ZONE 段＋その上の積み。枠は 20 段）
 static const int ZONE_NEAR_MOVES   = 8;    // 終盤とみなす残り手数（探索の深さ）
@@ -406,6 +410,7 @@ void searchBestMoveWasm(
     g_zoneIncoming  = zn ? (incoming > 0 ? incoming : 0) : 0;
     g_zoneNear = zn && (baseBoard.zone + baseMaxHeight >= ZONE_NEAR_HEIGHT
                         || (g_zoneMovesLeft > 0 && g_zoneMovesLeft <= ZONE_NEAR_MOVES));
+    g_zoneEarly = zn && !g_zoneNear && baseBoard.zone < ZONE_EARLY_LINES;
     // §22: 表は 20 段から急に伸びるので、8 手の読みでは手前の段の価値が見えない（16 段から 1 段増やしても火力 +1 など）。
     //   いまの段数から ZONE_GOAL 段までの平均の伸びを、1 段の価値の下限にする（先の段の価値を手前にならす）
     g_zoneSlopeX10 = 0;
@@ -536,7 +541,9 @@ void searchBestMoveWasm(
                     plainAfter, plainBefore, p.linesCleared, p.isFullyGrounded, p.touchingCount,
                     p.tSpinType, cur_ren, cur_btb, pb, prevHeight, w
                 );
-                if (g_zoneTableN > 0) {
+                if (g_zoneEarly) {
+                    // §25: 前半は段の価値を足さない（ふだんの消去・T-Spin の点だけ）
+                } else if (g_zoneTableN > 0) {
                     // §22: 段の価値は終了時の火力表の増えぶん（20 段から先は表で大きく跳ねる）
                     const int zAfter = simBoard.zone > 0 ? simBoard.zone : 0;
                     // 同じ段数なら早く消すほうを選ぶ（1 手あたり 2% 引く）。時間切れで最後の消去を取りこぼさないように

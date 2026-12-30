@@ -50,7 +50,7 @@ window.ResultDetail = (() => {
             for (let k = 0; k < ch.length; k++) out['ch' + (k + 1)] = String(ch[k] || 0);
             out._chains = ch;
         } else {
-            out.lpm = perMin(g.lines, ms);
+            out.lpm = perMin((g.lines || 0) + (zone ? zone.extraLines : 0), ms);
             out.l1 = String(ps.l1 || 0);
             out.l2 = String(ps.l2 || 0);
             out.l3 = String(ps.l3 || 0);

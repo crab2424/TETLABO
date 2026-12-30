@@ -120,6 +120,10 @@
     function _extraAtk(game) { const z = _zoneTotals(game); return z ? z.extraAtk : 0; }
     function _extraAtkRaw(game) { const z = _zoneTotals(game); return z ? z.extraAtkRaw : 0; }
 
+    // ZONE の段を除いた、ふだんのライン数。VERSUS・ONLINE の lines には ZONE の終了時に段数が足されている（tet/zone.js）が、
+    // 成績では ZONE の段を znLn に別に数えているので引く（前からの成績と同じ基準にする）
+    function _normalLines(game) { return Math.max(0, (game.lines || 0) - (game.zoneLinesAdded || 0)); }
+
     function _addZone(bucket, game) {
         const z = _zoneTotals(game);
         if (!z) return;
@@ -241,7 +245,7 @@
             if (!Array.isArray(bucket.ch) || bucket.ch.length !== 20) bucket.ch = new Array(20).fill(0);
             for (let i = 0; i < 20; i++) bucket.ch[i] += (ps.ch[i] || 0);
         } else {
-            _add(bucket, 'ln', game.lines);
+            _add(bucket, 'ln', _normalLines(game));
             for (const f of ['t4', 'ts1', 'ts2', 'ts3', 'tsm', 'pcl']) _add(bucket, f, ps[f]);
             _max(bucket, 'renMax', ps.renMax);
             _max(bucket, 'b2bMax', ps.b2bMax);
@@ -299,7 +303,7 @@
             at: new Date().toISOString(), k: key, r, ms, sc: score, atk, atkRaw, pc: placed,
             vs: { bias: cur.bias || [0, 0], margin: cur.margin, zone: cur.zone ? 1 : 0 },
         };
-        if (isPuyo) entry.cm = Math.max(0, game.chainMax || 0); else entry.ln = Math.max(0, game.lines || 0);
+        if (isPuyo) entry.cm = Math.max(0, game.chainMax || 0); else entry.ln = _normalLines(game);
         const zt = !isPuyo ? _zoneTotals(game) : null;
         if (zt && zt.ms > 0) { entry.zms = Math.round(zt.ms); entry.zatk = zt.atk || 0; }
         if (r !== 'q') {
@@ -350,7 +354,7 @@
         _save(data);
 
         const entry = { at: new Date().toISOString(), k: key, r, ms, sc: score, atk, pc: placed };
-        if (isPuyo) entry.cm = Math.max(0, game.chainMax || 0); else entry.ln = Math.max(0, game.lines || 0);
+        if (isPuyo) entry.cm = Math.max(0, game.chainMax || 0); else entry.ln = _normalLines(game);
         if (r !== 'q') {
             const ol = {};
             if (info.target > 1) { ol.round = info.round || 0; ol.target = info.target; }
