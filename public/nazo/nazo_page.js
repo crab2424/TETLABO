@@ -8,7 +8,7 @@
 //           always＝盤面の上の帯にも出す（ふだんは、同じ絵が盤面に残っているので帯では省く）
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>' | '?'（読めない札）| '='＋文字] }
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
-//   fill … { rows: [[見出し, [札 | '' = 空き, …]], …], cols: [列の見出し], v: 選べる札 }  空き 1 つに札をはめる。答えは tiles:<札>
+//   fill … { rows: [[見出し, [札 | '' = 空き | '^' = 上の空きとつながった席, …]], …], cols: [列の見出し], v: 選べる札 }  空き 1 つに札をはめる。答えは tiles:<札>
 //   stack … { v: ぷよの段の並び（上から）, rest, restLabel }  縦に並べ替える段。答えは tiles:<段>,<段>,…。
 //           1 段目が解けたら、並びは動かせなくなる。rest は横に見せておくだけの組
 //   swap … { v: ミノの文字の並び, rows: 始まる盤面 }  1 枚だけ替えられる NEXT。替えた並びで、その問題の盤面を始める
@@ -286,13 +286,17 @@ window.NazoPage = (() => {
         const table = el('div', 'nazo-slots');
         table.style.gridTemplateColumns = `auto repeat(${b.cols.length}, auto)`;
         table.append(el('span'), ...b.cols.map(c => el('span', 'nazo-slot-head', c)));
-        for (const [head, names] of b.rows) {
+        for (const [row, [head, names]] of b.rows.entries()) {
             table.append(el('span', 'nazo-slot-head', head));
             b.cols.forEach((_, i) => {
                 const name = names[i];
+                if (name === '^') return;
                 if (name !== '') { table.append(name ? tile(name) : el('span')); return; }
                 const slot = put ? tile(put) : el('div', 'nazo-tile');
                 slot.classList.add('is-slot');
+                const span = b.rows.slice(row + 1).findIndex(([, below]) => below[i] !== '^');
+                const tall = span < 0 ? b.rows.length - row : span + 1;
+                if (tall > 1) { slot.classList.add('is-tall'); slot.style.gridRow = `span ${tall}`; }
                 table.append(slot);
             });
         }

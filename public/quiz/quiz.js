@@ -21,6 +21,7 @@ let _isQuizLevelsLoaded = false;
 //   tab                     並べるタブ（'nazo' は 3 つ目のタブ。出す問題があるときだけ見える）
 //   num / label             ボタンの字と見出し（番号の代わり）
 //   noGravity: true         自然に落とさない・自動で固定しない（PRACTICE と同じ値を使う）
+//   noSoftDrop: true        ソフトドロップを効かせない（テトのみ。キーもパッドも）
 //   startText               始めたときに盤面の上に出す一言
 //   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
 //   solved                  解いた印を付ける
@@ -228,9 +229,10 @@ class QuizManager {
         }
     }
 
-    // ─── 自然落下と自動固定を止める（noGravity の問題だけ） ─────────
+    // ─── 自然落下と自動固定・ソフトドロップを止める（noGravity・noSoftDrop の問題だけ） ─────────
     // 盤面の部品はほかのモードと使い回すので、destroy() で必ず外す
     _applyHiddenRules(levelData, game) {
+        if (levelData.noSoftDrop) game.softDropDisabled = true;
         if (!levelData.noGravity) return;
         game.practiceNoLock = true;
         if (levelData.rule === 'tet') game.gravityDisabled = true;
@@ -239,6 +241,7 @@ class QuizManager {
     }
 
     _clearHiddenRules(game) {
+        delete game.softDropDisabled;
         if (!this._noGravityApplied) return;
         delete game.practiceNoLock;
         delete game.practiceFallMs;

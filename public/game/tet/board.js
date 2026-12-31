@@ -709,6 +709,7 @@ Object.assign(Game.prototype, {
     },
 
     softDropOne() {
+        if (this.softDropDisabled) return false;
         if (this.valid(0, 1)) {
             this.mino.y++;
             this.score += 1;

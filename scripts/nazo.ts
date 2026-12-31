@@ -174,6 +174,46 @@ function puyoPlays(rows: string[], pair: string): { chain: number; boards: strin
   return plays;
 }
 
+// ── ミノを真下に落とすだけで盤面を空にできるか（検査用） ──
+const MINOS: Record<string, string[]> = {
+  I: ["XXXX"], O: ["XX", "XX"], T: [".X.", "XXX"], J: ["X..", "XXX"], L: ["..X", "XXX"], S: [".XX", "XX."], Z: ["XX.", ".XX"],
+};
+const turns = (p: string[]): string[][] => {
+  const out: string[][] = [];
+  for (let i = 0; i < 4; i++) {
+    if (!out.some((o) => o.join() === p.join())) out.push(p);
+    p = Array.from(p[0], (_, x) => p.map((r) => r[x]).reverse().join(""));
+  }
+  return out;
+};
+
+/** rows は上の段から。next を順に落とし、最後に何も残らない置き方があるか */
+function dropsClean(rows: string[], next: string[]): boolean {
+  const go = (field: string[], i: number): boolean => {
+    // field は下の段から
+    if (i === next.length) return field.length === 0;
+    const total = field.join("").replaceAll(".", "").length + 4 * (next.length - i);
+    if (total % 10) return false;
+    for (const shape of turns(MINOS[next[i]])) {
+      const p = [...shape].reverse();
+      for (let x = 0; x + p[0].length <= 10; x++) {
+        const fits = (y: number) => y >= 0 && p.every((r, j) => [...r].every((c, a) => c === "." || (field[y + j]?.[x + a] ?? ".") === "."));
+        let y = field.length;
+        while (fits(y - 1)) y--;
+        if (y + p.length > total / 10) continue; // 消せる段数より上に出たら、もう空にならない
+        const after = Array.from({ length: Math.max(field.length, y + p.length) }, (_, j) => {
+          const r = [...(field[j] ?? "..........")];
+          [...(p[j - y] ?? "")].forEach((c, a) => { if (c !== ".") r[x + a] = "#"; });
+          return r.join("");
+        });
+        if (go(after.filter((r) => r.includes(".")), i + 1)) return true;
+      }
+    }
+    return false;
+  };
+  return go([...rows].reverse(), 0);
+}
+
 // ── 検査 ────────────────────────────────────────────────────────────────
 function check({ items, sources }: ReturnType<typeof build>) {
   const seen = new Set<string>();
@@ -225,6 +265,22 @@ function check({ items, sources }: ReturnType<typeof build>) {
       for (const pic of (src.page?.blocks ?? []).filter((x) => x.t === "cells")) {
         const want = trimRows(pic.rows as string[]);
         if (!wins.some((p) => p.boards.some((x) => trimRows(x.split("/")) === want))) fail(`${src.doc}: 解いた後の絵が、盤面に出ない`);
+      }
+    }
+    // NEXT を 1 枚だけ替える問題: 見せる盤面と始まる盤面が同じか。真下に落とすだけで解けるのが、正解の並びだけか
+    for (const b of src.blocks.filter((x) => x.t === "swap")) {
+      const rows = src.level?.rows ?? [];
+      const v = b.v as string[];
+      const shape = (list: string[]) => list.map((r) => r.replace(/[^.]/g, "#")).join();
+      if (shape(b.rows as string[]) !== shape(rows)) fail(`${src.doc}: 見せる盤面と、始まる盤面が違う`);
+      if (v.join() !== src.level?.next.join()) fail(`${src.doc}: 見せる NEXT と、始まる盤面の NEXT が違う`);
+      if (!src.level?.noSoftDrop) fail(`${src.doc}: ソフトドロップが使えると、別の解が残る`);
+      const all = new Set([v.join(""), ...v.flatMap((_, at) => Object.keys(MINOS).map((c) => v.with(at, c).join("")))]);
+      const clean = [...all].filter((s) => dropsClean(rows, [...s]));
+      if (clean.length !== 1) fail(`${src.doc}: 解ける並びが ${clean.length} 通りある`);
+      for (const s of all) {
+        const r = judgeStep(items[i].steps[0], `board:tet:${rows.length}:${s}:-`).r;
+        if ((r === "ok") !== clean.includes(s)) fail(`${src.doc}: 解ける並びと、正解の並びが違う`);
       }
     }
     if (src.level?.tab === "nazo" && (!src.level.num || sources.some((s) => s !== src && s.level?.tab === "nazo" && s.level.num === src.level?.num)))

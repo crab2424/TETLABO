@@ -329,6 +329,11 @@
   border-style: dashed;
   border-color: #d6bc82;
 }
+/* 2 行にまたがる席 */
+.nazo-slots .nazo-tile.is-tall {
+  align-self: stretch;
+  height: auto;
+}
 
 /* 1 枚だけ替えられる NEXT の、選べるミノ */
 .nazo-tile-btn.is-off {
@@ -793,6 +798,21 @@
 }
 
 @media (max-width: 720px) {
+  /* 名簿のような横に長い表を、枠の中に収める */
+  .nazo-slots {
+    gap: 5px;
+  }
+  .nazo-slots .nazo-tile {
+    width: 36px;
+    height: 36px;
+  }
+  .nazo-slots .nazo-cells {
+    zoom: 0.45;
+  }
+  .nazo-slots .nazo-slot-head {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
   /* 縦に並べるので、枠の中でなくページごと送る */
   #nazo-page.active,
   #nazo-container {

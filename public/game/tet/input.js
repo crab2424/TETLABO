@@ -144,6 +144,7 @@ Object.assign(Game.prototype, {
         const applyKeyDown = (code, repeat, now) => {
             this._heldCodes.add(code)
             for (const action in keys) {
+                if (action === 'softDrop' && this.softDropDisabled) continue // QUIZ の番号の付かない問題だけ（quiz.js noSoftDrop）
                 if (keys[action].codes.includes(code)) this.keyState[action] = true
             }
 
@@ -216,7 +217,7 @@ Object.assign(Game.prototype, {
             }
 
             // ソフトドロップ初動（1マス）
-            if (canActNow && keys.softDrop.codes.includes(code) && this._lastSoftDropTime === 0) {
+            if (canActNow && !this.softDropDisabled && keys.softDrop.codes.includes(code) && this._lastSoftDropTime === 0) {
                 this._lastSoftDropTime = now
                 if (this.valid(0, 1)) {
                     this.mino.y++
@@ -490,7 +491,7 @@ Object.assign(Game.prototype, {
             const currentLevelSpeed = LEVEL_SPEEDS[zoneLv1 ? 1 : this.level] || 7;
             const currentSoftDropArr = currentLevelSpeed / 20;
 
-            if (this.keyState.softDrop) {
+            if (this.keyState.softDrop && !this.softDropDisabled) {
                 // 初回押し込み時は即座に1段落とす
                 if (this._lastSoftDropTime === 0) {
                     this._lastSoftDropTime = now;
@@ -673,6 +674,7 @@ Object.assign(Game.prototype, {
         // 単発系（ハードドロップ・ホールド）はその場で実行、継続系は keyState に反映して
         // キーボードと同じ _pollInput のロジック（DAS・ソフトドロップ・回転）を使う。
         const applyPadDown = (action, now) => {
+            if (action === 'softDrop' && this.softDropDisabled) return
             // ZONE 発動（単発。押している間の状態は持たない）
             if (action === 'zone') {
                 if (this.zoneEnabled) this.activateZone()
