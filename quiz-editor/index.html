@@ -226,6 +226,7 @@
         <button type="button" data-mode="paint" role="radio">PAINT</button>
         <button type="button" data-mode="stamp" role="radio">STAMP</button>
         <button type="button" data-mode="next" role="radio">NEXT</button>
+        <button type="button" data-mode="back" role="radio">BACK</button>
         <button type="button" data-mode="solve" role="radio">SOLVE</button>
       </div>
       <div id="paint-box" data-m="field">
@@ -240,7 +241,8 @@
           </div>
           <div class="pad-acts">
             <button type="button" id="btn-row" title="行塗り: クリックしたマス以外を一括で塗る (R)">ROW</button>
-            <button type="button" id="btn-lift">LIFT</button>
+            <button type="button" id="btn-lift" data-lift>LIFT</button>
+            <button type="button" id="btn-ins" data-ins hidden>INS</button>
             <button type="button" id="btn-mirror" title="左右反転 (M)">MIRROR</button>
             <button type="button" id="btn-clear" title="全消去 (Shift+Delete)">CLEAR</button>
           </div>
@@ -306,6 +308,32 @@
           </div>
           <p id="sol-status" class="note"></p>
         </div>
+      </div>
+
+      <!-- BACK（逆順作成）: 盤面からミノ・ペアを抜いて手順を手前へ伸ばす（back-mode.ts） -->
+      <div id="back-box" data-m="field" hidden>
+        <div id="back-pieces" class="tool-pieces" role="radiogroup" aria-label="持つ物"></div>
+        <div class="op-pad" id="back-pad">
+          <div class="pad-cross">
+            <button type="button" class="up" data-bk="up" title="上へ">↑</button>
+            <button type="button" class="left" data-bk="left" title="左へ">←</button>
+            <span class="pad-lbl">MOVE</span>
+            <button type="button" class="right" data-bk="right" title="右へ">→</button>
+            <button type="button" class="down" data-bk="down" title="下へ">↓</button>
+          </div>
+          <div class="pad-acts">
+            <button type="button" data-bk="ccw" title="左回転">ROT L</button>
+            <button type="button" data-bk="cw" title="右回転">ROT R</button>
+            <button type="button" data-bk="pull" title="抜いて、手順の先頭に 1 手足す (Space ・ Enter ・ 左クリック)">PULL</button>
+            <button type="button" data-bk="put" title="最後に抜いた手を盤面へ戻す (Backspace)">PUT BACK</button>
+            <button type="button" data-bk="line-add" title="カーソルの段に揃った段を差し込む＝この手で消えた段を戻す (U)">LINE +</button>
+            <button type="button" data-bk="line-del" title="カーソルの段（揃った段・空の段）を取り除いて、上を下ろす (D)">LINE −</button>
+            <button type="button" data-ins>INS</button>
+            <button type="button" data-lift>LIFT</button>
+          </div>
+        </div>
+        <div id="back-info" aria-live="polite"></div>
+        <label class="check"><input id="in-strict-back" type="checkbox" /> STRICT（ゲームの操作で届く所だけ）</label>
       </div>
 
       <!-- PC・NEXT モード: NEXT の編集（#next-tools・#next-text-wrap をここへ移す。tools §3） -->

@@ -136,6 +136,7 @@ export const PLACE_EDITOR_KEYS: EditorKey[] = [
     { code: 'KeyP', desc: 'EDIT ⇔ SOLVE' },
     { code: 'KeyP', shift: true, desc: 'PAINT → STAMP → NEXT' },
     { code: 'KeyN', desc: 'NEXT モード' },
+    { code: 'KeyB', desc: 'BACK モード' },
     { code: 'KeyV', desc: 'MEMO を表示 / 戻す' },
     { code: 'KeyV', shift: true, desc: '表示中の盤面を MEMO に' },
     { code: 'ArrowUp', desc: '1段上（自由配置）' },

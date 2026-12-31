@@ -71,6 +71,11 @@ export interface EditorDoc {
      * 目標（GOAL）ではなく、作る途中で目指す 1 つの形。無ければキーごと無い
      */
     memo?: number[][];
+    /**
+     * BACK で作業中の盤面（最初の手の「置いた直後・消える前」の形。field と違う間だけある）。
+     * 下書きと UNDO だけに入り、問題の JSON・解答ファイルには出さない。初期盤面を変えたら消える
+     */
+    back?: number[][];
     extra: Record<string, unknown>;     // 読み込んだが未知のキー（書き戻して損失を防ぐ）
     condExtra: Record<string, unknown>; // clearCondition 内の未知のキー
 }
@@ -243,6 +248,46 @@ export function slideField(field: number[][], unit: LiftUnit, r: number, c: numb
     const to = Math.max(0, Math.min(C - 1, c + n));
     for (const row of f) { const [v] = row.splice(c, 1); row.splice(to, 0, v); }
     return { field: f, moved: to - c };
+}
+
+/**
+ * TET: r 段目に揃った段を差し込み、上を 1 段押し上げる（BACK で「この手で消えた段」を戻す）。
+ * r より上に何も無ければ積まれている一番上に置く。一番上の段が埋まっていれば null。row = 差し込んだ段
+ */
+export function insertFullRow(field: number[][], r: number): { field: number[][]; row: number } | null {
+    if (field[0].some(v => v !== 0)) return null;
+    const first = field.findIndex(row => row.some(v => v !== 0));
+    const row = Math.max(r, (first < 0 ? field.length : first) - 1);
+    const f = field.map(x => x.slice());
+    f.shift();
+    f.splice(row, 0, new Array(f[0].length).fill(TET_GARBAGE));
+    return { field: f, row };
+}
+
+/**
+ * ぷよの差し込み（INS）: marks（"r,c"）のマスに color を入れ、元あったぷよをその上へ押し上げる。
+ * color = 0 なら取り除いて上を詰める。なぞる順に関係なく、元の盤面 field とマスの集まりだけで決まる。
+ * 浮いたぷよの無い列は、入れた後も隙間を作らない。top 段より上へ押し出される時は null
+ */
+export function insertCells(field: number[][], marks: Set<string>, color: number, top: number): number[][] | null {
+    const f = field.map(row => row.slice());
+    const R = f.length;
+    for (let c = 0; c < f[0].length; c++) {
+        if (![...marks].some(m => m.endsWith(`,${c}`))) continue;
+        let old: number[] = [];                                   // 下から上へ
+        for (let r = R - 1; r >= 0; r--) old.push(field[r][c]);
+        const packed = old.findIndex(v => v === 0) === -1 || old.slice(old.indexOf(0)).every(v => v === 0);
+        let out: number[] = [];
+        if (color === 0) out = old.filter((_, i) => !marks.has(`${R - 1 - i},${c}`));
+        else {
+            for (let i = 0; i < R; i++) out.push(marks.has(`${R - 1 - i},${c}`) ? color : old.shift()!);
+            if (old.some(v => v !== 0)) return null;
+        }
+        if (packed) out = out.filter(v => v !== 0);
+        for (let i = 0; i < R; i++) f[R - 1 - i][c] = out[i] ?? 0;
+        for (let r = 0; r < top; r++) if (f[r][c] !== 0 && field[r][c] === 0) return null;
+    }
+    return f;
 }
 
 // ─────────────────────────────────────────────
@@ -435,6 +480,8 @@ export function validate(d: EditorDoc, otherIds: string[]): Issue[] {
     else if (!c.descriptionAuto && c.description !== autoCondDescription(d.rule, c)) {
         info(`GOAL 文言は手書きです（自動生成なら「${autoCondDescription(d.rule, c)}」）`);
     }
+
+    if (d.back) info('BACK で作業中の盤面が残っています（出力には入りません。ミノを抜くと初期盤面に反映されます）');
 
     // ── 盤面 ──
     if (d.rule === 'tet') {

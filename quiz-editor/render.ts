@@ -86,6 +86,8 @@ export interface FieldView {
     showCursor: boolean;
     /** LIFT で動かすマスの強調（[行 index, 列]） */
     lift?: [number, number][] | null;
+    /** BACK で抜くマス（[行 index, 列]）。ok=抜ける・warn=抜けるが注意・bad=抜けない */
+    pull?: { cells: [number, number][]; state: 'ok' | 'warn' | 'bad' } | null;
     /** カーソルを薄く描く（盤面にフォーカスが無い時） */
     cursorDim?: boolean;
     /** PLACE モードの操作中ミノ（盤面座標のマス・type は 0始まり）。valid=false なら置けない位置 */
@@ -239,6 +241,16 @@ export function drawField(canvas: HTMLCanvasElement, v: FieldView) {
     if (v.lift) {
         ctx.fillStyle = 'rgba(245,133,66,0.22)';
         for (const [r, c] of v.lift) ctx.fillRect(c * s, top(r), s, rh(r));
+    }
+    // BACK: 抜くマス（中を暗くして「無くなる」ことを示す）
+    if (v.pull) {
+        ctx.fillStyle = v.pull.state === 'bad' ? 'rgba(245,90,90,0.4)' : 'rgba(10,10,20,0.62)';
+        ctx.strokeStyle = v.pull.state === 'bad' ? '#f55a5a' : v.pull.state === 'warn' ? '#ffd166' : '#ffffff';
+        ctx.lineWidth = 2;
+        for (const [r, c] of v.pull.cells) {
+            ctx.fillRect(c * s, top(r), s, rh(r));
+            ctx.strokeRect(c * s + 2, top(r) + 2, s - 4, rh(r) - 4);
+        }
     }
     // ホバー（行塗りモードでは行全体）
     if (v.hover) {

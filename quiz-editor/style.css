@@ -345,11 +345,12 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12p
 #mode-name { font-family: var(--font-orbitron); font-size: 11px; letter-spacing: 1px; color: var(--mode-c, var(--quiz)); white-space: nowrap; }
 #mode-desc { font-size: 11px; color: var(--text-dim); }
 body { --mode-c: var(--quiz); --mode-soft: var(--quiz-soft); }
+body[data-mode="back"] { --mode-c: #b98cff; --mode-soft: rgba(185, 140, 255, 0.14); }   /* 問題も手順も変わる */
 body[data-mode="solve"] { --mode-c: var(--solve); --mode-soft: var(--solve-soft); }
 #field-wrap { border-color: var(--mode-c); }
 #col-right { border-color: color-mix(in srgb, var(--mode-c) 45%, var(--border)); }
 #mode-seg button.on { border-color: var(--mode-c); background: var(--mode-soft); }
-#mode-seg [data-mode="solve"] { margin-left: 8px; border-radius: 6px; }
+#mode-seg [data-mode="back"], #mode-seg [data-mode="solve"] { margin-left: 8px; border-radius: 6px; }
 #mode-seg [data-mode="stamp"] { border-radius: 0 6px 6px 0; }
 
 /* ─── NEXT ─── */
@@ -424,7 +425,16 @@ body.alt-held[data-mode="next"] .next-item.sel.first::before, body.alt-held[data
 .pad-cross .down { grid-column: 2; grid-row: 3; }
 .pad-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .pad-acts button { min-width: 0; padding: 4px 2px; white-space: nowrap; }
-#paint-box .pad-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* ROW・LIFT ／ MIRROR・CLEAR */
+#paint-box .pad-acts, #back-pad .pad-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* ROW・LIFT ／ MIRROR・CLEAR */
+/* BACK（逆順作成）: 持つ物（抜くミノ・塗る色）と、抜けるかの説明 */
+#back-pieces { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+#back-pieces[data-rule="puyo"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#back-pieces button { min-width: 0; padding: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; }
+#back-pieces .k { font-size: 9px; color: var(--text-dim); letter-spacing: 0; white-space: nowrap; }
+#back-pieces button.on { border-color: var(--mode-c); background: var(--mode-soft); }
+#back-pieces button.on .k { color: #fff; }
+#back-info { margin: 8px 0; min-height: 62px; }
+#back-info .goal { margin: 0 0 4px; }
 
 /* ─── プレイ画面の見出し・問題の一覧で使う文字（quiz.css の再現） ─── */
 .pv-rule { font-family: var(--font-orbitron); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--quiz); }
@@ -857,6 +867,19 @@ button, select, .next-item { touch-action: manipulation; }   /* ダブルタッ�
   #paint-box #btn-mirror { grid-area: b; }
   #paint-box #btn-lift { grid-area: d; }
   #paint-box #btn-clear { grid-area: e; }
+  /* PUYO の PAINT: 中央に INS（SHIFT の文字の代わり） */
+  #paint-box #btn-ins { grid-area: c; }
+  #paint-box .op-pad:has(#btn-ins:not([hidden])) .pad-lbl { display: none; }
+  /* BACK: 4 列に詰めて並べる */
+  #back-pieces { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  #back-pieces[data-rule="puyo"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  #back-pieces .k { font-size: 8px; }
+  #back-box .tool-pieces { min-height: 0; }
+  #back-pad, #back-pad .pad-cross, #back-pad .pad-acts { gap: 4px; margin: 6px 0 0; }
+  #back-pad .pad-cross, #back-pad .pad-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; }
+  #back-pad .pad-cross button { grid-area: auto; }
+  #back-pad button { height: 38px; min-width: 0; padding: 0 2px; font-size: 10px; letter-spacing: 0; white-space: nowrap; }
+  #back-pad .pad-lbl { display: none; }
   #paint-box .op-pad .pad-lbl { display: block; grid-area: c; text-align: center; align-self: center; font-size: 9px; }
   /* NEXT: 中央は DEL・左上は +BAG / SWAP・右下は CLEAR */
   #nexttool-box .nx-pad .pad-lbl { display: none; }

@@ -46,11 +46,12 @@ main 以外のブランチを push すると、Workers Builds のプレビュー
 - 状態チップ: FILE（ファイルのまま）/ EDITED（変更点）/ SOLUTION（手順だけ変更）/ NEW。REVERT でファイルの内容に戻す（UNDO 可）。
   自動保存はブラウザ内と Gist の下書きだけで、tdata/pdata.json は WRITE FILE でしか変わらない
 
-## モード（PAINT / STAMP / NEXT / SOLVE）
+## モード（PAINT / STAMP / NEXT / BACK / SOLVE）
 
-盤面の上の `[PAINT][STAMP][NEXT] [SOLVE]` で切り替える。選択中のボタン・盤面の枠・ステータスバーの色で今のモードが分かる。
+盤面の上の `[PAINT][STAMP][NEXT] [BACK] [SOLVE]` で切り替える。選択中のボタン・盤面の枠・ステータスバーの色で今のモードが分かる。
 
 - オレンジ = **EDIT**（PAINT・STAMP・NEXT）: 初期盤面・NEXT を変える＝問題が変わる
+- 紫 = **BACK**: ゴールから逆順に作る＝問題も手順も変わる（`B` で切替）
 - 青緑 = **SOLVE**: 解答手順を記録するだけ＝問題は変わらない
 - キー: `P` で EDIT（最後に使ったモード）⇔ SOLVE、`Shift+P` で PAINT → STAMP → NEXT、`N` で NEXT ⇔ 直前の PAINT / STAMP
 - キーはフォーカスの場所ではなく**今のモード**が受け取る（テキスト欄を除く）。NEXT モードではミノ文字で挿入・矢印でキャレット・Alt+↑↓ で並べ替え
@@ -65,6 +66,25 @@ main 以外のブランチを push すると、Workers Builds のプレビュー
 - 左右: 列は隣の列と入れ替わりながら動く（`,` `.`）。段はその段だけ横へずれ、端は反対側へ回る（`Shift+,` `Shift+.`）
 - マウスは Alt+ドラッグ（STAMP でも可）。`LIFT` ボタンをオンにすると Alt なしのドラッグで動く（スマホはこれを使う）。
   離した時に 1 回の変更になる（UNDO 1 回で戻る）
+
+- **INS**（PUYO。`I`）: 塗ったマスに差し込んで、元のぷよを上へ押し上げる。消すと上を詰める。PAINT は最初オフ・BACK は最初オン
+
+## 逆順に作る（BACK）
+
+設計: `source_assets/memory/mode/quiz-editor/tetlabo-quiz-editor-reverse.md` §3
+
+盤面からミノ（ぷよはペア）を**抜く**たびに、初期盤面・NEXT・手順の先頭がまとめて 1 手ぶん手前へ伸びる。後ろの手順はそのまま残る。
+
+1. ゴール（最後に残る形）を PAINT で塗って `B`
+2. その手で消えた分を足す: TET は `U`（LINE +）で揃った段、PUYO は色を持って INS で差し込む
+3. ミノ（`I O T J L S Z` か `1〜7`。PUYO は `F`）を持ち、埋まっている所に合わせてクリック（PULL）。2 と 3 を繰り返す
+4. `P` で SOLVE に移って再生、SEARCH・TEST PLAY で確認
+
+- 枠の色: 白＝抜ける・黄＝抜けるが注意（浮いている・操作で届かない・後ろの手の結果が変わる）・赤＝抜けない。理由は TOOLS に出る。STRICT は届かない所を抜けなくする
+- 手順がある間に足したブロックは「作業中の盤面」に入り、抜いた時に初めて初期盤面へ反映する（出力には入らない。`Backspace` で取り消し）
+- 手順が空の時に抜くと、元の NEXT は消して作り直す（UNDO 可）。HOLD を使う手は作らない
+- T は、T-Spin になる入れ方があればその入れ方で記録する
+- 確認: `node --experimental-strip-types --no-warnings scripts/quiz-back-check.ts`
 
 ## ミノ配置と解答手順（STAMP・SOLVE）
 

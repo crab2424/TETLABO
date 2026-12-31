@@ -11,13 +11,15 @@ import {
     condDefs, countDefs, findCondDef, findCountDef, autoCondDescription,
     serializeLevel, buildLevel, parseLevelsText, validate, levelChanges, solvedSteps,
     nextToText, textToNext, pairsToText, textToPairs, randomBag,
-    type LiftUnit, defaultLiftUnit, liftField, slideField,
+    type LiftUnit, defaultLiftUnit, liftField, slideField, insertFullRow, insertCells,
 } from './model.ts';
 import {
     loadImages, viewTop, drawField, fieldCellSize, fitCell, rowAtY, drawCellSwatch, drawMinoCentered, drawPairCentered,
 } from './render.ts';
 import { KEY_HELP, isTextInput, isMod, isMac, keyLabel } from './keys.ts';
 import { PlaceMode, buildStampGrid, drawStampButtons, clearedAtOf, firstErrorOf } from './place.ts';
+import { BackMode } from './back-mode.ts';
+import { findErasable } from './puyo-sim.ts';
 import { loadPlaceBinds, loadPlaceTuning, tuningLabel, bindLabel, sourceLabel, actionFor, PLACE_ACTIONS, ACTION_NAMES, loadLayoutLabels, codeLabel, editorKeyLabel, placeConflicts, PLACE_EDITOR_KEYS, conflictOf, type PlaceAction } from './keybinds.ts';
 import { fmtDateTime, type SolutionMap, type SolutionEntry, fetchSolutions, saveSolution, canWriteFiles, today, solutionPath, exportSolutionsFile, serializeSolutions, SOLUTION_FILES, RULES } from './solutions.ts';
 import { SyncEngine, type SyncEvent, type DraftEntry, newDraftId, guessDevice, decodeSyncHash } from './sync.ts';
@@ -51,8 +53,9 @@ const ui = {
     hover: null as { r: number; c: number } | null,
     nextCaret: 0,
     pendingPuyo: 0,                    // puyo NEXT 入力の1色目（0=なし）
-    mode: 'paint' as 'paint' | 'place' | 'next',
-    lastEdit: 'paint' as 'paint' | 'stamp' | 'next',   // P で SOLVE から戻る先
+    ins: { paint: false, back: true },  // PUYO の差し込み（INS）。モードごとに覚える
+    mode: 'paint' as 'paint' | 'place' | 'next' | 'back',
+    lastEdit: 'paint' as 'paint' | 'stamp' | 'next' | 'back',   // P で SOLVE から戻る先
     lastBoard: 'paint' as 'paint' | 'stamp',           // NEXT モードで盤面を押した時・N で戻る先
     memoView: false,                   // 盤面の場所に MEMO を出している（V。polish §6）
 };
@@ -75,7 +78,7 @@ function restore(s: string) {
  */
 /** 初期盤面・NEXT・HOLD 許可（手順が合うかを決める物）の目印 */
 function stepsBaseSig(d: EditorDoc): string { return JSON.stringify([d.rule, d.field, d.next, d.pairs, d.allowHold]); }
-function commit(mutate: () => void, coalesceKey = '') {
+function commit(mutate: () => void, coalesceKey = '', keepSteps = false) {
     const now = Date.now();
     const d0 = doc;
     const sig0 = stepsBaseSig(doc);
@@ -89,10 +92,14 @@ function commit(mutate: () => void, coalesceKey = '') {
     }
     lastCommit = { key: coalesceKey, t: now };
     mutate();
-    const trimmed = doc === d0 ? trimStepsBrokenByBase(old) : null;
+    // BACK で作業中の盤面は初期盤面から作った物なので、初期盤面を直接変えたら捨てる
+    const dropped = doc === d0 && !!doc.back && JSON.stringify(old.field) !== JSON.stringify(doc.field);
+    if (dropped) delete doc.back;
+    const trimmed = doc === d0 && !keepSteps ? trimStepsBrokenByBase(old) : null;
     syncSolved();
     if (doc.cond.descriptionAuto) doc.cond.description = autoCondDescription(doc.rule, doc.cond);
     renderAll();
+    if (dropped && !same) toast('初期盤面を変えたため、BACK で作業中の盤面を取り消しました', 'info', { actions: [{ label: 'UNDO', run: undo }] });
     if (trimmed) {
         const what = [JSON.stringify(old.field) !== JSON.stringify(doc.field) ? '盤面' : '',
             JSON.stringify([old.next, old.pairs]) !== JSON.stringify([doc.next, doc.pairs]) ? 'NEXT' : '',
@@ -162,6 +169,7 @@ function afterDocReplaced() {
     if (liftDrag) liftDrag = null;
     ui.nextCaret = Math.min(ui.nextCaret, nextLen());
     ui.pendingPuyo = 0;
+    if (ui.mode === 'back' && $('back-pieces').dataset.rule !== doc.rule) back.enter();   // ルールが変わったら、前のルールの色を持ったままにしない
     if (doc.rule !== 'tet' && ui.mode === 'place' && place.sub === 'stamp') ui.mode = 'paint';   // ぷよに STAMP は無い
     ui.memoView = false;
     place.resetActive();
@@ -705,7 +713,7 @@ function solutionSaved(): boolean {
  * 内部では ui.mode（paint/place/next）と place.sub（solve/stamp）の2段で持つ。
  * キーは「フォーカスの場所」ではなく「今のモード」が解釈する（tools §4。NEXT モードならミノ文字で挿入）
  */
-type EditMode = 'paint' | 'stamp' | 'next' | 'solve';
+type EditMode = 'paint' | 'stamp' | 'next' | 'back' | 'solve';
 function curMode(): EditMode { return ui.mode === 'place' ? place.sub : ui.mode; }
 function setMode(mode: EditMode) {
     if (mode === 'stamp' && doc.rule !== 'tet') { warnStatus('ぷよには STAMP はありません'); return; }
@@ -713,7 +721,13 @@ function setMode(mode: EditMode) {
     if (mode === 'paint' || mode === 'stamp') ui.lastBoard = mode;
     const prev = curMode();
     place.releaseAll();
-    ui.mode = mode === 'paint' || mode === 'next' ? mode : 'place';
+    ui.mode = mode === 'stamp' || mode === 'solve' ? 'place' : mode;
+    if (mode === 'back') {
+        // STEPS の一覧を一緒に出す（いつも手順の先頭＝初期盤面を見る）
+        place.sub = 'solve'; place.view = 0; place.frame = null;
+        ui.rowMode = false; ui.memoView = false;
+        if (prev !== 'back') back.enter();
+    }
     ui.pendingPuyo = 0;
     if (ui.mode !== 'place') { place.resetActive(); renderAll(); }
     else place.setSub(mode as 'stamp' | 'solve');   // renderAll を含む
@@ -732,9 +746,10 @@ const MODE_BAND: Record<EditMode, [string, string]> = {
     paint: ['EDIT · PAINT', '初期盤面を塗ります（問題が変わります）'],
     stamp: ['EDIT · STAMP', '初期盤面にミノを置きます（問題が変わります）'],
     next: ['EDIT · NEXT', 'NEXT を編集します（問題が変わります）'],
+    back: ['BACK', 'ゴールから逆順に、ミノを抜いて手順を手前へ伸ばします（問題も手順も変わります）'],
     solve: ['SOLVE', '解答手順を記録します（問題は変わりません）'],
 };
-const MODE_KEY: Record<EditMode, string> = { paint: 'Shift+P', stamp: 'Shift+P', next: 'N', solve: 'P' };
+const MODE_KEY: Record<EditMode, string> = { paint: 'Shift+P', stamp: 'Shift+P', next: 'N', back: 'B', solve: 'P' };
 
 // ─────────────────────────────────────────────
 // 描画
@@ -775,15 +790,20 @@ function renderPlace() {
     $('paint-box').hidden = ui.mode !== 'paint';
     $('place-box').hidden = ui.mode !== 'place';
     $('nexttool-box').hidden = ui.mode !== 'next';
+    $('back-box').hidden = ui.mode !== 'back';
+    if (ui.mode === 'back') { place.view = 0; place.frame = null; renderBackPieces(); }
     $('solve-pieces').hidden = mode !== 'solve';
-    $('solve-box').hidden = mode !== 'solve';
-    $('steps-idle').hidden = mode === 'solve';
+    const steps = mode === 'solve' || mode === 'back';
+    $('solve-box').hidden = !steps;
+    $('steps-idle').hidden = steps;
+    for (const id of ['btn-truncate', 'btn-to-initial']) $<HTMLButtonElement>(id).disabled = mode === 'back';   // 先頭を見ているので、押すと全部の手が消える
     $('steps-idle').textContent = `SOLVE モード（P）で NEXT の順に${doc.rule === 'tet' ? 'ミノ' : 'ぷよ'}を置くと、解答手順が記録されます。`;
     $('strict-wrap').hidden = mode !== 'solve';
     $('strict-wrap').title = doc.rule === 'tet'
         ? '1段上・浮いたままの確定・マウス配置を使えなくし、ゲームで入力できる手だけを記録する'
         : '上への移動・マウス配置を使えなくし、出現位置からの移動・回転・ドロップで置いた手だけを記録する';
     $<HTMLInputElement>('in-strict').checked = place.strict;
+    $<HTMLInputElement>('in-strict-back').checked = place.strict;
     $('steps-note').hidden = true;
     // ぷよには HOLD も「浮いたまま確定」も無い（ゲームと同じく必ず着地まで落ちる）
     const puyo = doc.rule === 'puyo';
@@ -791,7 +811,7 @@ function renderPlace() {
     $('ctl-pad').querySelector<HTMLElement>('[data-ctl="up"]')!.title = puyo ? '半段上（自由配置）' : '1段上（自由配置）';
     $('ctl-pad').querySelector<HTMLElement>('[data-ctl="down"]')!.title = puyo ? '半段下（ソフトドロップ）' : '1段下';
     $('frame-nav').hidden = !puyo;
-    if (ui.mode !== 'place') return;
+    if (!steps && ui.mode !== 'place') return;
     $('bind-src').textContent = `操作キー: ${sourceLabel(binds.source)}・${tuningLabel(tuning)}（? で一覧）`;
     renderBindConflicts();
     place.renderPanel($('layout'));   // PC では #solve-box が #col-steps へ移るので、レイアウト全体から探す
@@ -981,16 +1001,17 @@ function clickPTab(t: PTab) {
     setPTab(t, open);
     if (open && t === 'drafts') syncUi?.shown();
     // STEPS は解答手順を見る場所なので、開いたら SOLVE にする（スマホの STEPS タブと同じ）
-    if (open && t === 'steps' && curMode() !== 'solve') setMode('solve');
+    if (open && t === 'steps' && curMode() !== 'solve' && curMode() !== 'back') setMode('solve');
 }
 function toggleSide() { solvePrevTab = null; setPTab(curPTab(), !sideOpen()); }
 /** SOLVE に入ったら STEPS を出し、出たら元のビューへ戻す（閉じていたら開かない。layout §8 F1） */
 let solvePrevTab: PTab | null = null;
 function sideForSolve(prev: EditMode, mode: EditMode) {
     if (prev === mode || !sideOpen() || narrowMq.matches) return;
-    if (mode === 'solve') {
+    const steps = (m: EditMode) => m === 'solve' || m === 'back';
+    if (steps(mode)) {
         if (curPTab() !== 'steps') { solvePrevTab = curPTab(); setPTab('steps'); }
-    } else if (prev === 'solve') {
+    } else if (steps(prev)) {
         if (solvePrevTab && curPTab() === 'steps') setPTab(solvePrevTab);
         solvePrevTab = null;
     }
@@ -1004,7 +1025,7 @@ function setMTab(t: MTab) {
     if (t === 'steps' && curMode() !== 'solve') setMode('solve');
     // FIELD は編集する場所（PAINT / STAMP / NEXT）。SOLVE は STEPS タブが受け持つので、SOLVE のままなら最後に使った編集モードに戻す（polish §5）。
     // 失うのは動かしている途中のミノだけ（記録した手順・表示中の手の位置はそのまま）
-    if (t === 'field' && curMode() === 'solve') setMode(ui.lastEdit === 'next' ? 'next' : boardMode());
+    if (t === 'field' && curMode() === 'solve') setMode(ui.lastEdit === 'next' || ui.lastEdit === 'back' ? ui.lastEdit : boardMode());
     renderAll();
     window.scrollTo({ top: 0 });
 }
@@ -1044,6 +1065,20 @@ function renderField() {
             piece: fv.piece, ghost: fv.ghost,
         });
         if (place.sub === 'stamp') drawStampButtons($('stamp-grid'), place.stampType, place.activeRot);   // 回転の表示を追従
+        return;
+    }
+    if (ui.mode === 'back') {
+        const paint = back.held === 'paint';
+        const er = doc.rule === 'puyo' ? findErasable(curBoard()) : null;
+        drawField(fieldCanvas, {
+            rule: doc.rule, field: curBoard(), cell: cellSize(doc.rule),
+            cursor: ui.cursor, hover: paint ? ui.hover : null, rowMode: false,
+            showCursor: paint && !coarsePointer(), cursorDim: document.activeElement !== fieldCanvas,
+            lift: ui.lift && ui.hover ? liftCells(ui.lift, 'y', ui.hover.r, ui.hover.c) : null,
+            erase: er ? [...er.groups.flat().map(x => [x.r, x.c] as [number, number]), ...er.ojama] : null,
+            pull: ui.lift ? null : back.frame(),
+        });
+        renderBackInfo();
         return;
     }
     drawField(fieldCanvas, {
@@ -1097,10 +1132,16 @@ function renderPalette() {
         drawCellSwatch(ctx, doc.rule, v, 26);
     }
     $('btn-row').classList.toggle('on', ui.rowMode);
-    const lift = $('btn-lift');
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-ins]')) {
+        b.hidden = doc.rule !== 'puyo';
+        b.classList.toggle('on', ui.ins[b.closest('#back-box') ? 'back' : 'paint']);
+        b.title = '差し込み: 塗ったマスに入れて、元のぷよを上へ押し上げる。消した時は上を詰める (I)';
+    }
+    for (const lift of document.querySelectorAll<HTMLButtonElement>('[data-lift]')) {
     lift.classList.toggle('on', !!ui.lift);
     lift.textContent = ui.lift ? `LIFT ${LIFT_NAMES[ui.lift]}` : 'LIFT';
     lift.title = `段・列を丸ごと動かす: オンの間は盤面のドラッグで上下左右へ（押すたびに ${LIFT_NAMES[defaultLiftUnit(doc.rule)]} → ${LIFT_NAMES[otherUnit(defaultLiftUnit(doc.rule))]} → オフ。キーは U D , .・Alt+ドラッグでも動く）`;
+    }
 }
 
 /**
@@ -1291,7 +1332,7 @@ function renderPlayHead() {
 // ─── MEMO（中間点の盤面を 1 つ。polish §6）。PC は盤面の左（HOLD の下）に小さく、V で盤面の場所に大きく出す ───
 function memoShown(): boolean { return ui.memoView && !!doc.memo; }
 /** 今見ている盤面（SOLVE は表示中の手の後） */
-function boardNow(): number[][] { return curMode() === 'solve' ? place.boardAtView() : doc.field; }
+function boardNow(): number[][] { return curMode() === 'solve' ? place.boardAtView() : curBoard(); }
 function memoDiff(): number {
     if (!doc.memo) return 0;
     const b = boardNow();
@@ -1467,9 +1508,35 @@ function escapeHtml(s: string): string {
 // ─────────────────────────────────────────────
 // 盤面操作
 // ─────────────────────────────────────────────
+/** 今塗っている盤面。BACK で手順がある間は「作業中の盤面」（最初の手の、置いた直後・消える前） */
+function curBoard(): number[][] { return ui.mode === 'back' ? doc.back ?? doc.field : doc.field; }
+/** 今塗っている盤面を置き換える（BACK で手順がある時は初期盤面を変えず、作業中の盤面に入れる） */
+function putBoard(f: number[][], key = '') {
+    commit(() => {
+        if (ui.mode !== 'back' || !doc.steps.length) doc.field = f;
+        else if (JSON.stringify(f) === JSON.stringify(doc.field)) delete doc.back;
+        else doc.back = f;
+    }, key);
+}
+function insOn(): boolean { return doc.rule === 'puyo' && ui.ins[ui.mode === 'back' ? 'back' : 'paint']; }
+function toggleIns() {
+    const m = ui.mode === 'back' ? 'back' : 'paint';
+    ui.ins[m] = !ui.ins[m];
+    renderPalette();
+}
+/** 1 マス塗る（INS なら差し込む） */
 function setCell(r: number, c: number, v: number, key: string) {
-    if (doc.field[r][c] === v) return;
-    commit(() => { doc.field[r][c] = v; }, key);
+    const b = curBoard();
+    if (insOn()) {
+        const f = insertCells(b, new Set([`${r},${c}`]), v, viewTop(doc.rule));
+        if (!f) { warnStatus('一番上まで埋まっているため、これ以上差し込めません'); return; }
+        if (JSON.stringify(f) !== JSON.stringify(b)) putBoard(f, key);
+        return;
+    }
+    if (b[r][c] === v) return;
+    const f = b.map(row => row.slice());
+    f[r][c] = v;
+    putBoard(f, key);
 }
 
 /** 行塗り（テト譜「行」）: c 以外を選択色、c は空にする */
@@ -1506,35 +1573,55 @@ function liftCells(unit: LiftUnit, axis: 'x' | 'y', r: number, c: number): [numb
 function liftAtCursor(up: boolean, unit: LiftUnit) {
     const { r, c } = ui.cursor, top = viewTop(doc.rule);
     const what = unit === 'row' ? '段' : 'マス';
-    if (!up && (unit === 'row' ? doc.field[r].some(v => v !== 0) : doc.field[r][c] !== 0)) {
+    if (ui.mode === 'back' && doc.rule === 'tet' && unit === 'row' && backLine(up)) return;
+    const b0 = curBoard();
+    if (!up && (unit === 'row' ? b0[r].some(v => v !== 0) : b0[r][c] !== 0)) {
         warnStatus(`カーソルの${what}が空の時だけ、上を下ろせます`);
         return;
     }
     if (!up && r <= top) return;
-    const res = up ? liftField(doc.field, unit, r, c, 1, top) : liftField(doc.field, unit, r - 1, c, -1, top);
-    if (JSON.stringify(res.field) === JSON.stringify(doc.field)) {
-        const any = liftCells(unit, 'y', r, c).some(([y, x]) => doc.field[y][x] !== 0);
+    const res = up ? liftField(b0, unit, r, c, 1, top) : liftField(b0, unit, r - 1, c, -1, top);
+    if (JSON.stringify(res.field) === JSON.stringify(b0)) {
+        const any = liftCells(unit, 'y', r, c).some(([y, x]) => b0[y][x] !== 0);
         if (up && any) warnStatus('一番上まで埋まっているため、これ以上持ち上げられません');
         return;
     }
-    commit(() => { doc.field = res.field; }, `lift:${up}:${unit}:${r}:${c}`);
+    putBoard(res.field, `lift:${up}:${unit}:${r}:${c}`);
+}
+/** BACK・TET の U / D: 揃った段（この手で消えた段）を差し込む・取り除く。処理したら true */
+function backLine(add: boolean): boolean {
+    const b = curBoard(), r = ui.cursor.r;
+    if (add) {
+        const res = insertFullRow(b, r);
+        if (!res) { warnStatus('一番上まで埋まっているため、これ以上差し込めません'); return true; }
+        ui.cursor.r = res.row;
+        putBoard(res.field, 'line+');
+        return true;
+    }
+    if (!b[r].every(v => v !== 0)) return false;   // 空の段なら普通の「下ろす」
+    const f = b.map(row => row.slice());
+    f.splice(r, 1);
+    f.unshift(new Array(cols('tet')).fill(0));
+    putBoard(f, 'line-');
+    return true;
 }
 /** , / .: 列を隣へ運ぶ（カーソルも付いていく）・段を横へずらす */
 function slideAtCursor(dx: 1 | -1, unit: LiftUnit) {
     const { r, c } = ui.cursor;
-    const res = slideField(doc.field, unit, r, c, dx);
+    const b0 = curBoard();
+    const res = slideField(b0, unit, r, c, dx);
     if (!res.moved) return;
     if (unit === 'col') ui.cursor.c = c + res.moved;
-    if (JSON.stringify(res.field) === JSON.stringify(doc.field)) { renderField(); return; }
-    commit(() => { doc.field = res.field; }, `slide:${unit}`);
+    if (JSON.stringify(res.field) === JSON.stringify(b0)) { renderField(); return; }
+    putBoard(res.field, `slide:${unit}`);
 }
 
 /** ドラッグ中の LIFT。base = つかんだ時の盤面（毎回ここから計算し直すので、戻せば元に戻る） */
 let liftDrag: { unit: LiftUnit; from: { r: number; c: number }; doc: EditorDoc; base: string; axis: 'x' | 'y' | null; board: number[][]; cells: [number, number][]; moved: number } | null = null;
 function startLift(p: { r: number; c: number }, unit: LiftUnit) {
     liftDrag = {
-        unit, from: { ...p }, doc, base: JSON.stringify(doc.field), axis: null,
-        board: doc.field.map(r => r.slice()), cells: liftCells(unit, 'y', p.r, p.c), moved: 0,
+        unit, from: { ...p }, doc, base: JSON.stringify(curBoard()), axis: null,
+        board: curBoard().map(r => r.slice()), cells: liftCells(unit, 'y', p.r, p.c), moved: 0,
     };
     renderField();
 }
@@ -1552,6 +1639,10 @@ function moveLift(e: PointerEvent) {
     const res = L.axis === 'x' ? slideField(base, L.unit, L.from.r, L.from.c, dx)
         : liftField(base, L.unit, L.from.r, L.from.c, L.axis ? -dy : 0, viewTop(doc.rule));
     L.board = res.field;
+    // BACK の TET: 段を持ち上げて空いた所は、揃った段（この手で消えた段）にする
+    if (ui.mode === 'back' && doc.rule === 'tet' && L.unit === 'row' && L.axis === 'y') {
+        for (let i = 0; i < res.moved; i++) L.board[L.from.r - i].fill(TET_GARBAGE);
+    }
     L.moved = res.moved;
     L.cells = L.axis === 'x' ? liftCells(L.unit, 'x', L.from.r, L.unit === 'col' ? L.from.c + res.moved : L.from.c)
         : liftCells(L.unit, 'y', L.from.r - res.moved, L.from.c);
@@ -1563,7 +1654,7 @@ function endLift(apply: boolean) {
     liftDrag = null;
     ui.cursor = { r: L.from.r, c: L.axis === 'x' && L.unit === 'col' ? L.from.c + L.moved : L.from.c };
     // ドラッグ中に UNDO 等で盤面が変わっていたら反映しない
-    if (apply && doc === L.doc && JSON.stringify(doc.field) === L.base && JSON.stringify(L.board) !== L.base) commit(() => { doc.field = L.board; });
+    if (apply && doc === L.doc && JSON.stringify(curBoard()) === L.base && JSON.stringify(L.board) !== L.base) putBoard(L.board);
     else renderField();
 }
 
@@ -1571,7 +1662,17 @@ function mirrorField() { commit(() => { for (const row of doc.field) row.reverse
 function clearField() { commit(() => { doc.field = emptyField(doc.rule); }); }
 
 let strokeSeq = 0;
-let dragPaint: { value: number; key: string; last: { r: number; c: number } } | null = null;
+let dragPaint: { value: number; key: string; last: { r: number; c: number }; ins?: { base: number[][]; marks: Set<string> } } | null = null;
+/** INS のなぞり: なぞり始めの盤面と、なぞったマスの集まりから毎回計算し直す（なぞる向きで結果が変わらない） */
+function dragIns(r: number, c: number) {
+    const D = dragPaint;
+    if (!D?.ins || D.ins.marks.has(`${r},${c}`)) return;
+    const marks = new Set(D.ins.marks).add(`${r},${c}`);
+    const f = insertCells(D.ins.base, marks, D.value, viewTop(doc.rule));
+    if (!f) return;   // 一番上からはみ出す分は入れない
+    D.ins.marks = marks;
+    putBoard(f, D.key);
+}
 
 function cellAt(e: MouseEvent): { r: number; c: number } | null {
     const rect = fieldCanvas.getBoundingClientRect();
@@ -1596,8 +1697,8 @@ fieldCanvas.addEventListener('pointerdown', e => {
     touchDown = touch;
     if (!touch) focusField();
     // LIFT: Alt+ドラッグ（PAINT・STAMP）か、LIFT ボタンがオンの PAINT のドラッグ。Shift で段 ⇔ 列
-    if (e.button === 0 && !(e.ctrlKey && isMac()) && (ui.mode === 'paint' ? e.altKey || !!ui.lift : e.altKey && place.sub === 'stamp')) {
-        const unit = (ui.mode === 'paint' && ui.lift) || defaultLiftUnit(doc.rule);
+    if (e.button === 0 && !(e.ctrlKey && isMac()) && (ui.mode !== 'place' ? e.altKey || !!ui.lift : e.altKey && place.sub === 'stamp')) {
+        const unit = (ui.mode !== 'place' && ui.lift) || defaultLiftUnit(doc.rule);
         startLift(p, e.shiftKey ? otherUnit(unit) : unit);
         return;
     }
@@ -1608,13 +1709,24 @@ fieldCanvas.addEventListener('pointerdown', e => {
         if (!touch) { if (e.button === 0) place.click(); else if (e.button === 2) place.wheel(1); }
         return;
     }
+    if (ui.mode === 'back' && back.held === 'pull') {
+        back.hover(p.r, p.c);
+        // タッチは位置合わせだけ（確定は PULL）
+        if (!touch) { if (e.button === 0 && !(e.ctrlKey && isMac())) void back.apply(); else back.rotate(1); }
+        return;
+    }
     ui.cursor = { ...p };
     // 右ドラッグ・Mac の control+ドラッグ（右クリックと同じ扱い）は消す
     const erase = e.button === 2 || (e.button === 0 && e.ctrlKey && isMac());
     if (ui.rowMode && e.button === 0 && !erase) { fillRow(p.r, p.c); return; }
-    const value = erase ? 0 : (doc.field[p.r][p.c] === ui.selColor ? 0 : ui.selColor);
+    if (insOn()) {
+        dragPaint = { value: erase ? 0 : ui.selColor, key: `stroke:${++strokeSeq}`, last: { ...p }, ins: { base: curBoard().map(r => r.slice()), marks: new Set() } };
+        dragIns(p.r, p.c);
+        return;
+    }
+    const value = erase ? 0 : (curBoard()[p.r][p.c] === ui.selColor ? 0 : ui.selColor);
     dragPaint = { value, key: `stroke:${++strokeSeq}`, last: { ...p } };
-    if (doc.field[p.r][p.c] === value) {
+    if (curBoard()[p.r][p.c] === value) {
         // 変化しない開始点でも同じストロークの Undo 単位を作る
         commit(() => {}, dragPaint.key);
     } else setCell(p.r, p.c, value, dragPaint.key);
@@ -1629,6 +1741,10 @@ fieldCanvas.addEventListener('pointermove', e => {
         if (p && changed) place.hoverAt(p.r, p.c);
         return;
     }
+    if (ui.mode === 'back' && back.held === 'pull' && !ui.lift) {
+        if (p && changed) back.hover(p.r, p.c);
+        return;
+    }
     if (dragPaint && p) {
         // 素早く動かしてもマスが飛ばないよう、前回のマスから直線補間して塗る
         const { last } = dragPaint;
@@ -1636,7 +1752,7 @@ fieldCanvas.addEventListener('pointermove', e => {
         for (let i = 1; i <= steps; i++) {
             const r = Math.round(last.r + (p.r - last.r) * i / steps);
             const c = Math.round(last.c + (p.c - last.c) * i / steps);
-            setCell(r, c, dragPaint.value, dragPaint.key);
+            if (dragPaint.ins) dragIns(r, c); else setCell(r, c, dragPaint.value, dragPaint.key);
         }
         dragPaint.last = { ...p };
         if (!steps && changed) renderField();
@@ -1652,6 +1768,7 @@ fieldCanvas.addEventListener('pointerup', endPointer);
 fieldCanvas.addEventListener('pointercancel', endPointer);
 fieldCanvas.addEventListener('contextmenu', e => e.preventDefault());
 fieldCanvas.addEventListener('wheel', e => {
+    if (ui.mode === 'back' && back.held === 'pull') { e.preventDefault(); back.rotate(e.deltaY > 0 ? 1 : -1); return; }
     if (ui.mode !== 'place') return;
     e.preventDefault();
     place.wheel(e.deltaY > 0 ? 1 : -1);
@@ -1672,7 +1789,7 @@ function handleFieldKey(e: KeyboardEvent): boolean {
         ui.cursor.r = Math.max(viewTop(doc.rule), Math.min(R - 1, ui.cursor.r + dr));
         ui.cursor.c = Math.max(0, Math.min(C - 1, ui.cursor.c + dc));
         if (e.shiftKey) {
-            if (doc.field[ui.cursor.r][ui.cursor.c] !== ui.selColor) setCell(ui.cursor.r, ui.cursor.c, ui.selColor, 'stroke:kb');
+            if (curBoard()[ui.cursor.r][ui.cursor.c] !== ui.selColor) setCell(ui.cursor.r, ui.cursor.c, ui.selColor, 'stroke:kb');
             else renderField();
         } else {
             lastCommit.key = '';   // Shift を離したらキーボード塗りの Undo 単位を区切る
@@ -1684,7 +1801,7 @@ function handleFieldKey(e: KeyboardEvent): boolean {
         if (e.repeat) return true;   // 押しっぱなしで「塗る → 空にする」を繰り返さない
         const { r, c } = ui.cursor;
         if (ui.rowMode) fillRow(r, c);
-        else setCell(r, c, doc.field[r][c] === ui.selColor ? 0 : ui.selColor, '');
+        else setCell(r, c, !insOn() && curBoard()[r][c] === ui.selColor ? 0 : ui.selColor, '');
         return true;
     }
     if (e.key === 'Delete' && e.shiftKey) { clearField(); return true; }
@@ -1707,7 +1824,7 @@ function handleFieldKey(e: KeyboardEvent): boolean {
         if (mi >= 0) { ui.selColor = mi + 1; renderPalette(); return true; }
         if (letter === 'G') { ui.selColor = TET_GARBAGE; renderPalette(); return true; }
         if (letter === 'H') { commit(() => { doc.allowHold = !doc.allowHold; }); return true; }
-    }
+    } else if (letter === 'I') { toggleIns(); return true; }
     if (letter === 'Q' || letter === 'E') {
         const pal = paletteColors();
         const i = pal.indexOf(ui.selColor);
@@ -1718,6 +1835,105 @@ function handleFieldKey(e: KeyboardEvent): boolean {
     if (letter === 'R') { toggleRowMode(); return true; }
     if (letter === 'M') { mirrorField(); return true; }
     if (letter === 'U' || letter === 'D') { liftAtCursor(letter === 'U', e.shiftKey ? otherUnit(defaultLiftUnit(doc.rule)) : defaultLiftUnit(doc.rule)); return true; }
+    return false;
+}
+
+// ─── BACK（逆順作成。back-mode.ts） ───
+const back = new BackMode({
+    doc: () => doc,
+    board: curBoard,
+    commit: mutate => commit(mutate, '', true),
+    setCursor: (r, c) => { ui.cursor = { r, c }; },
+    strict: () => place.strict,
+    renderAll, renderField, status: warnStatus,
+    notice: msg => { toast(msg, 'info', { actions: [{ label: 'UNDO', title: '元に戻す', run: undo }] }); },
+});
+/** 塗る色を持つ */
+function backPaint(v: number) { back.held = 'paint'; ui.selColor = v; renderAll(); }
+/** 持つ物のボタン: TET は 抜くミノ 7 個＋おじゃま・空、PUYO は 抜く＋色 6 個・空 */
+function renderBackPieces() {
+    const box = $('back-pieces'), tet = doc.rule === 'tet';
+    if (box.dataset.rule !== doc.rule) {
+        box.dataset.rule = doc.rule;
+        const btn = (attr: string, k: string, title: string) => `<button type="button" role="radio" ${attr} title="${title}"><canvas></canvas><span class="k">${k}</span></button>`;
+        box.innerHTML = tet
+            ? MINO_LETTERS.map((l, i) => btn(`data-take="${i}"`, l, `${l} を抜く（もう一度で右回転）`)).join('') + btn('data-hold-color="8"', 'G 塗る', 'おじゃまを塗る (G)') + btn('data-hold-color="0"', '0 空', '空にする (0)')
+            : btn('data-take', 'F 抜く', '列の一番上の 2 個を抜く (F)') + [1, 2, 3, 4, 5, 6, 0].map(v => btn(`data-hold-color="${v}"`, v && v < 6 ? `${v} ${PUYO_COLOR_NAMES[v - 1]}` : `${v}`, `${colorName(v)}を塗る (${v})`)).join('');
+    }
+    const s = 26, dpr = window.devicePixelRatio || 1;
+    for (const b of box.querySelectorAll<HTMLButtonElement>('button')) {
+        const cv = b.querySelector('canvas')!, color = b.dataset.holdColor;
+        cv.width = s * dpr; cv.height = s * dpr; cv.style.width = cv.style.height = `${s}px`;
+        const cx = cv.getContext('2d')!;
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (color !== undefined) drawCellSwatch(cx, doc.rule, Number(color), s);
+        else if (tet) drawMinoCentered(cx, Number(b.dataset.take), s / 2, s / 2, 6);
+        else { cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.strokeRect(8, 2, 10, 10); cx.strokeRect(8, 14, 10, 10); }
+        const on = color !== undefined ? back.held === 'paint' && ui.selColor === Number(color)
+            : back.held === 'pull' && (!tet || back.piece.type === Number(b.dataset.take));
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', String(on));
+    }
+    for (const b of $('back-pad').querySelectorAll<HTMLElement>('[data-bk^="line"], [data-bk="up"], [data-bk="down"]')) b.hidden = !tet;
+}
+function renderBackInfo() {
+    $('back-info').innerHTML = back.info().map(l => `<div class="goal ${l.kind}">${escapeHtml(l.text)}</div>`).join('');
+}
+function backCtl(ctl: string | undefined) {
+    switch (ctl) {
+        case 'left': back.move(-1, 0); break;
+        case 'right': back.move(1, 0); break;
+        case 'up': back.move(0, -1); break;
+        case 'down': back.move(0, 1); break;
+        case 'ccw': back.rotate(-1); break;
+        case 'cw': back.rotate(1); break;
+        case 'pull': if (back.held === 'pull') void back.apply(); else back.take(); break;
+        case 'put': back.putBack(); break;
+        case 'line-add': liftAtCursor(true, 'row'); break;
+        case 'line-del': liftAtCursor(false, 'row'); break;
+    }
+}
+$('back-pad').addEventListener('click', e => { backCtl((e.target as HTMLElement).closest<HTMLElement>('[data-bk]')?.dataset.bk); focusField(); });
+$('back-pieces').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.holdColor !== undefined) backPaint(Number(b.dataset.holdColor));
+    else back.take(b.dataset.take ? Number(b.dataset.take) : undefined);
+    focusField();
+});
+
+/** BACK のキー: 操作キー（持っているのが抜く物の時だけ）→ 持ち替え・LIFT → 塗る時は PAINT と同じ矢印・Space */
+function handleBackKey(e: KeyboardEvent): boolean {
+    const pulling = back.held === 'pull';
+    const action = pulling && !e.altKey ? actionFor(binds, e.code) : null;
+    switch (action) {
+        case 'moveLeft': back.move(-1, 0); return true;
+        case 'moveRight': back.move(1, 0); return true;
+        case 'softDrop': back.move(0, 1); return true;
+        case 'hardDrop': if (!e.repeat) void back.apply(); return true;
+        case 'rotateCW': if (!e.repeat) back.rotate(1); return true;
+        case 'rotateCCW': if (!e.repeat) back.rotate(-1); return true;
+    }
+    if (pulling && e.code.startsWith('Arrow')) {
+        back.move(e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0);
+        return true;
+    }
+    if (pulling && e.key === 'Enter') { if (!e.repeat) void back.apply(); return true; }
+    if (!pulling && !e.altKey && (e.code.startsWith('Arrow') || e.key === ' ' || e.key === 'Enter')) return handleFieldKey(e);
+    if (e.key === 'Backspace') { if (!e.repeat) back.putBack(); return true; }
+    if (e.code === 'KeyU' || e.code === 'KeyD' || e.code === 'Comma' || e.code === 'Period') return handleFieldKey(e);
+    const digit = Number(/^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? NaN);
+    const letter = /^Key([A-Z])$/.exec(e.code)?.[1] ?? '';
+    if (doc.rule === 'tet') {
+        const t = digit >= 1 && digit <= 7 ? digit - 1 : (MINO_LETTERS as readonly string[]).indexOf(letter);
+        if (t >= 0) { if (!e.repeat) back.take(t); return true; }
+        if (letter === 'G' || digit === 8) { backPaint(TET_GARBAGE); return true; }
+    } else {
+        if (letter === 'F') { back.take(); return true; }
+        if (letter === 'I') { toggleIns(); return true; }
+        if (digit >= 1 && digit <= PUYO_OJAMA) { backPaint(digit); return true; }
+    }
+    if (digit === 0) { backPaint(0); return true; }
     return false;
 }
 
@@ -1977,7 +2193,8 @@ function toggleRowMode() {
     renderPalette(); renderPlace(); renderStatusbar(); renderField();
 }
 $('btn-row').addEventListener('click', () => { toggleRowMode(); focusField(); });
-$('btn-lift').addEventListener('click', () => {
+for (const b of document.querySelectorAll('[data-ins]')) b.addEventListener('click', () => { toggleIns(); focusField(); });
+for (const b of document.querySelectorAll('[data-lift]')) b.addEventListener('click', () => {
     const def = defaultLiftUnit(doc.rule);
     ui.lift = ui.lift === null ? def : ui.lift === def ? otherUnit(def) : null;
     if (ui.lift) ui.rowMode = false;
@@ -2298,6 +2515,8 @@ $('solve-box').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     const nav = t.closest<HTMLButtonElement>('[data-nav]')?.dataset.nav;
     const n = doc.steps.length;
+    // BACK で手を選んだら、その手を見るために SOLVE へ（B で戻る）
+    if (ui.mode === 'back' && (nav || t.closest('#step-list li'))) setMode('solve');
     if (nav === 'fprev' || nav === 'fnext') place.stepFrame(nav === 'fprev' ? -1 : 1);
     else if (nav) place.goto(nav === 'first' ? 0 : nav === 'prev' ? place.view - 1 : nav === 'next' ? place.view + 1 : n);
     const li = t.closest<HTMLElement>('#step-list li');
@@ -2502,6 +2721,7 @@ document.addEventListener('keydown', e => {
     let handled = false;
     if (ui.mode === 'next') handled = handleNextKey(e);
     else if (ui.mode === 'place') handled = place.handleKey(e, binds);
+    else if (ui.mode === 'back') handled = handleBackKey(e);
     else handled = handleFieldKey(e);
     // P: EDIT（最後に使った PAINT/STAMP/NEXT）⇔ SOLVE、Shift+P: PAINT → STAMP → NEXT、N: NEXT ⇔ 盤面のモード
     // （SOLVE で同期キーに割り当てられていれば上で処理済み）
@@ -2514,6 +2734,11 @@ document.addEventListener('keydown', e => {
     }
     if (!handled && !e.shiftKey && e.code === 'KeyN' && !mobileMq.matches) {
         setMode(curMode() === 'next' ? boardMode() : 'next');
+        handled = true;
+    }
+    // B: BACK ⇔ 盤面のモード（NEXT モードの TET は +BAG として処理済み）
+    if (!handled && !e.shiftKey && e.code === 'KeyB') {
+        setMode(curMode() === 'back' ? boardMode() : 'back');
         handled = true;
     }
     // H: HOLD 許可の切替（PAINT は handleFieldKey で処理済み。NEXT・STAMP でも効かせる）
@@ -2928,7 +3153,7 @@ narrowMq.addEventListener('change', () => { if (narrowMq.matches) setPTab(curPTa
 // SOLVE の STRICT（端末ごとの設定）
 const STRICT_KEY = 'tetlabo.quizEditor.strict';
 try { place.strict = localStorage.getItem(STRICT_KEY) === '1'; } catch { /* 読めない */ }
-$<HTMLInputElement>('in-strict').addEventListener('change', e => {
+for (const id of ['in-strict', 'in-strict-back']) $<HTMLInputElement>(id).addEventListener('change', e => {
     place.strict = (e.target as HTMLInputElement).checked;
     try { localStorage.setItem(STRICT_KEY, place.strict ? '1' : '0'); } catch { /* 保存不可 */ }
     place.resetActive();   // 出現位置からやり直す（マウスで動かした位置を残さない）
