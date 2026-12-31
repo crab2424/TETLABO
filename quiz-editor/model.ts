@@ -265,7 +265,7 @@ export function insertFullRow(field: number[][], r: number): { field: number[][]
 }
 
 /**
- * ぷよの差し込み（INS）: marks（"r,c"）のマスに color を入れ、元あったぷよをその上へ押し上げる。
+ * ぷよの差し込み（INSERT）: marks（"r,c"）のマスに color を入れ、元あったぷよをその上へ押し上げる。
  * color = 0 なら取り除いて上を詰める。なぞる順に関係なく、元の盤面 field とマスの集まりだけで決まる。
  * 浮いたぷよの無い列は、入れた後も隙間を作らない。top 段より上へ押し出される時は null
  */

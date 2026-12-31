@@ -47,13 +47,14 @@ let draftId: string = newDraftId();   // 下書きの id（端末内・Gist で�
 
 const ui = {
     selColor: 1,
+    otherColor: 0,                      // BACK と他のモードは別々に色を覚える（今使っていない方の色）
     rowMode: false,
     lift: null as LiftUnit | null,     // LIFT ボタン（オンの間は普通のドラッグで段・列を動かす）
     cursor: { r: 0, c: 0 },
     hover: null as { r: number; c: number } | null,
     nextCaret: 0,
     pendingPuyo: 0,                    // puyo NEXT 入力の1色目（0=なし）
-    ins: { paint: false, back: true },  // PUYO の差し込み（INS）。モードごとに覚える
+    ins: { paint: false, back: true },  // PUYO の差し込み（INSERT）。モードごとに覚える
     mode: 'paint' as 'paint' | 'place' | 'next' | 'back',
     lastEdit: 'paint' as 'paint' | 'stamp' | 'next' | 'back',   // P で SOLVE から戻る先
     lastBoard: 'paint' as 'paint' | 'stamp',           // NEXT モードで盤面を押した時・N で戻る先
@@ -722,6 +723,10 @@ function setMode(mode: EditMode) {
     const prev = curMode();
     place.releaseAll();
     ui.mode = mode === 'stamp' || mode === 'solve' ? 'place' : mode;
+    if ((prev === 'back') !== (mode === 'back')) {
+        [ui.selColor, ui.otherColor] = [ui.otherColor, ui.selColor];
+        if (ui.selColor > maxColorId(doc.rule)) ui.selColor = mode === 'back' ? 0 : 1;
+    }
     if (mode === 'back') {
         // STEPS の一覧を一緒に出す（いつも手順の先頭＝初期盤面を見る）
         place.sub = 'solve'; place.view = 0; place.frame = null;
@@ -1179,7 +1184,7 @@ function drawNextToolPieces() {
     const dpr = window.devicePixelRatio || 1;
     for (const b of $('next-tools').querySelectorAll<HTMLButtonElement>('[data-mino], [data-puyo]')) {
         const cv = b.querySelector('canvas')!;
-        const s = b.dataset.mino ? 30 : 22;
+        const s = b.dataset.mino ? 30 : 26;   // 色の大きさは PAINT・BACK のパレットと同じ
         if (cv.width !== s * dpr) { cv.width = s * dpr; cv.height = s * dpr; cv.style.width = `${s}px`; cv.style.height = `${s}px`; }
         const ctx = cv.getContext('2d')!;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1524,7 +1529,7 @@ function toggleIns() {
     ui.ins[m] = !ui.ins[m];
     renderPalette();
 }
-/** 1 マス塗る（INS なら差し込む） */
+/** 1 マス塗る（INSERT なら差し込む） */
 function setCell(r: number, c: number, v: number, key: string) {
     const b = curBoard();
     if (insOn()) {
@@ -1663,7 +1668,7 @@ function clearField() { commit(() => { doc.field = emptyField(doc.rule); }); }
 
 let strokeSeq = 0;
 let dragPaint: { value: number; key: string; last: { r: number; c: number }; ins?: { base: number[][]; marks: Set<string> } } | null = null;
-/** INS のなぞり: なぞり始めの盤面と、なぞったマスの集まりから毎回計算し直す（なぞる向きで結果が変わらない） */
+/** INSERT のなぞり: なぞり始めの盤面と、なぞったマスの集まりから毎回計算し直す（なぞる向きで結果が変わらない） */
 function dragIns(r: number, c: number) {
     const D = dragPaint;
     if (!D?.ins || D.ins.marks.has(`${r},${c}`)) return;
@@ -1845,12 +1850,13 @@ const back = new BackMode({
     commit: mutate => commit(mutate, '', true),
     setCursor: (r, c) => { ui.cursor = { r, c }; },
     strict: () => place.strict,
+    holdEmpty: () => { ui.selColor = 0; },
     renderAll, renderField, status: warnStatus,
     notice: msg => { toast(msg, 'info', { actions: [{ label: 'UNDO', title: '元に戻す', run: undo }] }); },
 });
 /** 塗る色を持つ */
 function backPaint(v: number) { back.held = 'paint'; ui.selColor = v; renderAll(); }
-/** 持つ物のボタン: TET は 抜くミノ 7 個＋おじゃま・空、PUYO は 抜く＋色 6 個・空 */
+/** 持つ物のボタン: TET は 抜くミノ 7 個＋おじゃま・空、PUYO は PAINT と同じ並び（色 6 個・空）＋抜く */
 function renderBackPieces() {
     const box = $('back-pieces'), tet = doc.rule === 'tet';
     if (box.dataset.rule !== doc.rule) {
@@ -1858,7 +1864,7 @@ function renderBackPieces() {
         const btn = (attr: string, k: string, title: string) => `<button type="button" role="radio" ${attr} title="${title}"><canvas></canvas><span class="k">${k}</span></button>`;
         box.innerHTML = tet
             ? MINO_LETTERS.map((l, i) => btn(`data-take="${i}"`, l, `${l} を抜く（もう一度で右回転）`)).join('') + btn('data-hold-color="8"', 'G 塗る', 'おじゃまを塗る (G)') + btn('data-hold-color="0"', '0 空', '空にする (0)')
-            : btn('data-take', 'F 抜く', '列の一番上の 2 個を抜く (F)') + [1, 2, 3, 4, 5, 6, 0].map(v => btn(`data-hold-color="${v}"`, v && v < 6 ? `${v} ${PUYO_COLOR_NAMES[v - 1]}` : `${v}`, `${colorName(v)}を塗る (${v})`)).join('');
+            : [1, 2, 3, 4, 5, 6, 0].map(v => btn(`data-hold-color="${v}"`, v && v < 6 ? `${v} ${PUYO_COLOR_NAMES[v - 1]}` : `${v}`, `${colorName(v)}を塗る (${v})`)).join('') + btn('data-take', 'F 抜く', '列の一番上の 2 個を抜く (F)');
     }
     const s = 26, dpr = window.devicePixelRatio || 1;
     for (const b of box.querySelectorAll<HTMLButtonElement>('button')) {

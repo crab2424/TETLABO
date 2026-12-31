@@ -186,14 +186,14 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12p
   #col-right > h2:first-child { display: none; }
   /* TOOLS は全モード共通の 3 段（tools §3.2）: ① ピース行（2 行ぶんの高さを確保して ② の位置をそろえる）② 操作パッド ③ その他 */
   #col-right .tool-pieces { min-height: 100px; align-content: start; }
-  #col-right #palette, #col-right #stamp-grid, #col-right .nx-pieces { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-  #col-right #palette[data-rule="puyo"], #col-right #next-tools[data-rule="puyo"] .nx-pieces { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  #col-right #palette button, #col-right #stamp-grid button, #col-right .nx-pieces button {
+  #col-right :is(#palette, #back-pieces), #col-right #stamp-grid, #col-right .nx-pieces { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  #col-right :is(#palette, #back-pieces)[data-rule="puyo"], #col-right #next-tools[data-rule="puyo"] .nx-pieces { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #col-right :is(#palette, #back-pieces) button, #col-right #stamp-grid button, #col-right .nx-pieces button {
     position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-width: 0; padding: 3px 0; line-height: 1;
   }
-  #col-right #palette .k, #col-right #stamp-grid .k, #col-right .nx-pieces .k { order: 2; font-size: 9px; color: var(--text-dim); font-family: var(--font-orbitron); letter-spacing: 0; white-space: nowrap; }
-  #col-right #palette button.on .k { color: #fff; }
+  #col-right :is(#palette, #back-pieces) .k, #col-right #stamp-grid .k, #col-right .nx-pieces .k { order: 2; font-size: 9px; color: var(--text-dim); font-family: var(--font-orbitron); letter-spacing: 0; white-space: nowrap; }
+  #col-right :is(#palette, #back-pieces) button.on .k { color: #fff; }
   #col-right #stamp-grid .rot { top: 2px; bottom: auto; right: 3px; }
   #col-right #stamp-grid .k { position: static; }
   #col-right .nx-pieces button.on { border-color: var(--quiz); background: var(--quiz-soft); }   /* ぷよ: ペアの 1 つ目 */
@@ -402,9 +402,9 @@ body.alt-held[data-mode="next"] .next-item.sel.first::before, body.alt-held[data
 .next-text { display: flex; align-items: center; gap: 6px; margin-top: 6px; max-width: 340px;
   font-family: var(--font-orbitron); font-size: 10px; color: var(--text-dim); }
 
-/* ─── パレット・ツール ─── */
-#palette { display: flex; flex-wrap: wrap; gap: 6px; }
-#palette button {
+/* ─── パレット・ツール（PAINT と BACK は同じ並び・同じ見た目） ─── */
+:is(#palette, #back-pieces) { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(#palette, #back-pieces) button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -412,8 +412,8 @@ body.alt-held[data-mode="next"] .next-item.sel.first::before, body.alt-held[data
   padding: 4px;
   min-width: 44px;
 }
-#palette .k { font-size: 9px; color: var(--text-dim); }
-#palette button.on .k { color: #fff; }
+:is(#palette, #back-pieces) .k { font-size: 9px; color: var(--text-dim); }
+:is(#palette, #back-pieces) button.on .k { color: #fff; }
 /* 操作パッド（PAINT・STAMP・SOLVE・NEXT 共通）: 十字の矢印＋下のアクション行。矢印の位置は全モード同じ（tools §3.2） */
 .op-pad { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .pad-cross { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 30px); gap: 4px; justify-content: center; align-items: center; }
@@ -427,12 +427,6 @@ body.alt-held[data-mode="next"] .next-item.sel.first::before, body.alt-held[data
 .pad-acts button { min-width: 0; padding: 4px 2px; white-space: nowrap; }
 #paint-box .pad-acts, #back-pad .pad-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* ROW・LIFT ／ MIRROR・CLEAR */
 /* BACK（逆順作成）: 持つ物（抜くミノ・塗る色）と、抜けるかの説明 */
-#back-pieces { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-#back-pieces[data-rule="puyo"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#back-pieces button { min-width: 0; padding: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; }
-#back-pieces .k { font-size: 9px; color: var(--text-dim); letter-spacing: 0; white-space: nowrap; }
-#back-pieces button.on { border-color: var(--mode-c); background: var(--mode-soft); }
-#back-pieces button.on .k { color: #fff; }
 #back-info { margin: 8px 0; min-height: 62px; }
 #back-info .goal { margin: 0 0 4px; }
 
@@ -665,10 +659,10 @@ button, select, .next-item { touch-action: manipulation; }   /* ダブルタッ�
 
   body[data-mtab="field"] #col-right > h2[data-m] { display: none; }
   /* PAINT のツールを詰める: パレット1列＋（行塗り・反転・消去・シフト）1列 */
-  #palette { justify-content: space-between; flex-wrap: nowrap; gap: 3px; }
-  #palette button { min-width: 0; flex: 1; padding: 4px 0; }
-  #palette canvas { width: 22px !important; height: 22px !important; }
-  #palette .k { font-size: 8px; letter-spacing: 0; }
+  :is(#palette, #back-pieces) { justify-content: space-between; flex-wrap: nowrap; gap: 3px; }
+  :is(#palette, #back-pieces) button { min-width: 0; flex: 1; padding: 4px 0; }
+  #palette canvas, #back-pieces[data-rule="puyo"] canvas, .next-tools [data-puyo] canvas { width: 22px !important; height: 22px !important; }
+  :is(#palette, #back-pieces) .k { font-size: 8px; letter-spacing: 0; white-space: nowrap; }
   #paint-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #paint-box > #palette { flex: 1 1 100%; }
   /* 行塗り・反転・消去・シフト4方向を1列に並べる（STAMP・SOLVE の十字も ctl-pad の格子に直接並べる） */
@@ -867,13 +861,10 @@ button, select, .next-item { touch-action: manipulation; }   /* ダブルタッ�
   #paint-box #btn-mirror { grid-area: b; }
   #paint-box #btn-lift { grid-area: d; }
   #paint-box #btn-clear { grid-area: e; }
-  /* PUYO の PAINT: 中央に INS（SHIFT の文字の代わり） */
+  /* PUYO の PAINT: 中央に INSERT（SHIFT の文字の代わり） */
   #paint-box #btn-ins { grid-area: c; }
   #paint-box .op-pad:has(#btn-ins:not([hidden])) .pad-lbl { display: none; }
   /* BACK: 4 列に詰めて並べる */
-  #back-pieces { grid-template-columns: repeat(9, minmax(0, 1fr)); }
-  #back-pieces[data-rule="puyo"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  #back-pieces .k { font-size: 8px; }
   #back-box .tool-pieces { min-height: 0; }
   #back-pad, #back-pad .pad-cross, #back-pad .pad-acts { gap: 4px; margin: 6px 0 0; }
   #back-pad .pad-cross, #back-pad .pad-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; }

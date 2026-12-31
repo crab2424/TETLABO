@@ -17,6 +17,7 @@ export interface BackCtx {
     commit(mutate: () => void): void;    // 手順を切り詰めない変更
     setCursor(r: number, c: number): void;
     strict(): boolean;
+    holdEmpty(): void;                   // 塗る色を 0（空）にする
     renderAll(): void;
     renderField(): void;
     status(msg: string): void;
@@ -29,6 +30,7 @@ export class BackMode {
     piece: Piece = { type: 2, rot: 0, x: 3, y: TET_ROWS - 3 };
     /** PUYO: 軸の列と向き */
     pair = { x: 2, rot: 0 };
+    private rule = '';
     private cache: { key: string; pull: Pull } | null = null;
     private ctx: BackCtx;
     constructor(ctx: BackCtx) { this.ctx = ctx; }
@@ -54,7 +56,9 @@ export class BackMode {
 
     /** モードに入った時: 積まれている一番上あたりにミノを出す */
     enter() {
-        this.held = 'pull';
+        if (this.tet) this.held = 'pull';
+        else if (this.rule !== 'puyo') { this.held = 'paint'; this.ctx.holdEmpty(); }   // ぷよの最初は 0（空）。次からは前に持っていた物のまま
+        this.rule = this.ctx.doc().rule;
         const top = this.ctx.board().findIndex(r => r.some(v => v !== 0));
         if (this.tet) this.place({ ...this.piece, y: Math.min(TET_ROWS - 3, (top < 0 ? TET_ROWS : top) - 1) });
     }
