@@ -8,6 +8,9 @@ import type { Step } from './tet-sim.ts';
 import type { PuyoStep } from './puyo-sim.ts';
 import { findErasable, isDead } from './puyo-sim.ts';
 
+/** LIFT で動かす単位: 段（横一列。上下に動かす時はその上の段も一緒） / 列（縦一列） */
+export type LiftUnit = 'row' | 'col';
+
 /** 解答手順の1手（tet: tet-sim の Step / puyo: puyo-sim の PuyoStep） */
 export type AnyStep = Step | PuyoStep;
 
@@ -191,6 +194,55 @@ export function solvedSteps(d: EditorDoc): AnyStep[] { return d.solved ?? d.step
 
 export function cloneDoc(d: EditorDoc): EditorDoc {
     return JSON.parse(JSON.stringify(d)) as EditorDoc;
+}
+
+// ─────────────────────────────────────────────
+// LIFT（段・列を丸ごと動かす。設計 tetlabo-quiz-editor-reverse.md §2）
+//   どの動きもブロックを消さない（動かせる分だけ動かす）。元の盤面は書き換えず、新しい盤面を返す
+// ─────────────────────────────────────────────
+/** 既定の単位（TET は段・PUYO は列） */
+export function defaultLiftUnit(rule: Rule): LiftUnit { return rule === 'tet' ? 'row' : 'col'; }
+
+/**
+ * (r, c) とその上を n 段持ち上げる（n < 0 は下ろす）。unit='row' は全部の列、'col' は列 c だけ。
+ * top = 一番上の段（これより上は使わない）。上がれるのは一番上まで空いている分、下ろせるのは r のすぐ下が空いている分
+ * moved = 実際に動いた段数（上が正）
+ */
+export function liftField(field: number[][], unit: LiftUnit, r: number, c: number, n: number, top: number): { field: number[][]; moved: number } {
+    const f = field.map(row => row.slice());
+    const xs = unit === 'row' ? f[0].map((_, x) => x) : [c];
+    const empty = (y: number) => xs.every(x => f[y][x] === 0);
+    let room = 0;
+    if (n > 0) {
+        while (top + room <= r && empty(top + room)) room++;
+        if (top + room > r) return { field: f, moved: 0 };   // 持ち上げる物が無い
+    } else {
+        while (r + room + 1 < f.length && empty(r + room + 1)) room++;
+    }
+    const k = Math.min(Math.abs(n), room);
+    if (!k) return { field: f, moved: 0 };
+    const at = (y: number, x: number) => (y >= top && y <= r ? field[y][x] : 0);
+    for (const x of xs) {
+        if (n > 0) for (let y = top; y <= r; y++) f[y][x] = at(y + k, x);
+        else for (let y = top; y <= r + k; y++) f[y][x] = at(y - k, x);
+    }
+    return { field: f, moved: n > 0 ? k : -k };
+}
+
+/**
+ * 横へ n マス動かす。unit='col' は列 c を隣の列と入れ替えながら運ぶ（間の列は 1 つずつ詰まる。端で止まる）、
+ * 'row' は r 段目だけを横へずらす（はみ出た分は反対側へ回る）。moved = 実際に動いた数（右が正）
+ */
+export function slideField(field: number[][], unit: LiftUnit, r: number, c: number, n: number): { field: number[][]; moved: number } {
+    const f = field.map(row => row.slice());
+    const C = f[0].length;
+    if (unit === 'row') {
+        f[r] = field[r].map((_, x) => field[r][(((x - n) % C) + C) % C]);
+        return { field: f, moved: n };
+    }
+    const to = Math.max(0, Math.min(C - 1, c + n));
+    for (const row of f) { const [v] = row.splice(c, 1); row.splice(to, 0, v); }
+    return { field: f, moved: to - c };
 }
 
 // ─────────────────────────────────────────────

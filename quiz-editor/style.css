@@ -424,6 +424,7 @@ body.alt-held[data-mode="next"] .next-item.sel.first::before, body.alt-held[data
 .pad-cross .down { grid-column: 2; grid-row: 3; }
 .pad-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .pad-acts button { min-width: 0; padding: 4px 2px; white-space: nowrap; }
+#paint-box .pad-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* ROW・LIFT ／ MIRROR・CLEAR */
 
 /* ─── プレイ画面の見出し・問題の一覧で使う文字（quiz.css の再現） ─── */
 .pv-rule { font-family: var(--font-orbitron); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--quiz); }
@@ -854,6 +855,7 @@ button, select, .next-item { touch-action: manipulation; }   /* ダブルタッ�
   #paint-box .op-pad { margin-top: 0 !important; }
   #paint-box #btn-row { grid-area: a; }
   #paint-box #btn-mirror { grid-area: b; }
+  #paint-box #btn-lift { grid-area: d; }
   #paint-box #btn-clear { grid-area: e; }
   #paint-box .op-pad .pad-lbl { display: block; grid-area: c; text-align: center; align-self: center; font-size: 9px; }
   /* NEXT: 中央は DEL・左上は +BAG / SWAP・右下は CLEAR */

@@ -84,6 +84,8 @@ export interface FieldView {
     hover: { r: number; c: number } | null;
     rowMode: boolean;
     showCursor: boolean;
+    /** LIFT で動かすマスの強調（[行 index, 列]） */
+    lift?: [number, number][] | null;
     /** カーソルを薄く描く（盤面にフォーカスが無い時） */
     cursorDim?: boolean;
     /** PLACE モードの操作中ミノ（盤面座標のマス・type は 0始まり）。valid=false なら置けない位置 */
@@ -233,6 +235,11 @@ export function drawField(canvas: HTMLCanvasElement, v: FieldView) {
         }
     }
 
+    // LIFT: 動かすマス
+    if (v.lift) {
+        ctx.fillStyle = 'rgba(245,133,66,0.22)';
+        for (const [r, c] of v.lift) ctx.fillRect(c * s, top(r), s, rh(r));
+    }
     // ホバー（行塗りモードでは行全体）
     if (v.hover) {
         ctx.fillStyle = 'rgba(245,133,66,0.18)';

@@ -11,6 +11,7 @@ import {
     condDefs, countDefs, findCondDef, findCountDef, autoCondDescription,
     serializeLevel, buildLevel, parseLevelsText, validate, levelChanges, solvedSteps,
     nextToText, textToNext, pairsToText, textToPairs, randomBag,
+    type LiftUnit, defaultLiftUnit, liftField, slideField,
 } from './model.ts';
 import {
     loadImages, viewTop, drawField, fieldCellSize, fitCell, rowAtY, drawCellSwatch, drawMinoCentered, drawPairCentered,
@@ -45,6 +46,7 @@ let draftId: string = newDraftId();   // 下書きの id（端末内・Gist で�
 const ui = {
     selColor: 1,
     rowMode: false,
+    lift: null as LiftUnit | null,     // LIFT ボタン（オンの間は普通のドラッグで段・列を動かす）
     cursor: { r: 0, c: 0 },
     hover: null as { r: number; c: number } | null,
     nextCaret: 0,
@@ -157,6 +159,7 @@ function afterDocReplaced() {
     ui.cursor.r = Math.max(viewTop(doc.rule), Math.min(ui.cursor.r, rows(doc.rule) - 1));
     ui.cursor.c = Math.min(ui.cursor.c, cols(doc.rule) - 1);
     if (ui.selColor > maxColorId(doc.rule)) ui.selColor = 1;
+    if (liftDrag) liftDrag = null;
     ui.nextCaret = Math.min(ui.nextCaret, nextLen());
     ui.pendingPuyo = 0;
     if (doc.rule !== 'tet' && ui.mode === 'place' && place.sub === 'stamp') ui.mode = 'paint';   // ぷよに STAMP は無い
@@ -767,7 +770,7 @@ function renderPlace() {
         b.title = `${MODE_BAND[m][1]}（${MODE_KEY[m]}）` + (b.disabled ? '・ぷよには無い' : '');
     }
     body().dataset.mode = mode;
-    $('mode-name').textContent = MODE_BAND[mode][0] + (mode === 'paint' && ui.rowMode ? ' · ROW' : '');
+    $('mode-name').textContent = MODE_BAND[mode][0] + (mode !== 'paint' ? '' : ui.rowMode ? ' · ROW' : ui.lift ? ` · LIFT ${LIFT_NAMES[ui.lift]}` : '');
     $('mode-desc').textContent = mode === 'solve' && doc.rule === 'puyo' ? '解答手順を記録します（問題は変わりません）・, . で連鎖の途中' : MODE_BAND[mode][1];
     $('paint-box').hidden = ui.mode !== 'paint';
     $('place-box').hidden = ui.mode !== 'place';
@@ -1016,6 +1019,14 @@ function renderField() {
         });
         return;
     }
+    // LIFT のドラッグ中: 離すまでは動かした後の見た目だけ（離した時に 1 回の変更として反映する）
+    if (liftDrag) {
+        drawField(fieldCanvas, {
+            rule: doc.rule, field: liftDrag.board, cell: cellSize(doc.rule),
+            cursor: null, hover: null, rowMode: false, showCursor: false, lift: liftDrag.cells,
+        });
+        return;
+    }
     if (ui.mode === 'place' && doc.rule === 'puyo') {
         const fv = place.puyoFieldView();
         drawField(fieldCanvas, {
@@ -1038,6 +1049,7 @@ function renderField() {
     drawField(fieldCanvas, {
         rule: doc.rule, field: doc.field, cell: cellSize(doc.rule),
         cursor: ui.cursor, hover: ui.mode === 'paint' ? ui.hover : null, rowMode: ui.rowMode,
+        lift: ui.mode === 'paint' && ui.lift && ui.hover ? liftCells(ui.lift, 'y', ui.hover.r, ui.hover.c) : null,
         // カーソルは常に出す（盤面にフォーカスが無い時は薄く。キーで操作すると盤面に戻る）。タッチ端末はキー操作が無いので出さない
         showCursor: ui.mode === 'paint' && !coarsePointer(), cursorDim: document.activeElement !== fieldCanvas,
     });
@@ -1085,6 +1097,10 @@ function renderPalette() {
         drawCellSwatch(ctx, doc.rule, v, 26);
     }
     $('btn-row').classList.toggle('on', ui.rowMode);
+    const lift = $('btn-lift');
+    lift.classList.toggle('on', !!ui.lift);
+    lift.textContent = ui.lift ? `LIFT ${LIFT_NAMES[ui.lift]}` : 'LIFT';
+    lift.title = `段・列を丸ごと動かす: オンの間は盤面のドラッグで上下左右へ（押すたびに ${LIFT_NAMES[defaultLiftUnit(doc.rule)]} → ${LIFT_NAMES[otherUnit(defaultLiftUnit(doc.rule))]} → オフ。キーは U D , .・Alt+ドラッグでも動く）`;
 }
 
 /**
@@ -1362,7 +1378,7 @@ function renderHold() {
 function renderStatusbar() {
     const mode = curMode();
     const sbMode = $('sb-mode');
-    sbMode.textContent = MODE_BAND[mode][0] + (mode === 'paint' && ui.rowMode ? ' · ROW' : '');
+    sbMode.textContent = MODE_BAND[mode][0] + (mode !== 'paint' ? '' : ui.rowMode ? ' · ROW' : ui.lift ? ` · LIFT ${LIFT_NAMES[ui.lift]}` : '');
     sbMode.title = MODE_BAND[mode][1];
     $('sb-keys').textContent = `KEYS: ${sourceLabel(binds.source)}`;
     $('sb-keys').title = `操作キー: ${sourceLabel(binds.source)}・${tuningLabel(tuning)}（押すとキー一覧）`;
@@ -1475,6 +1491,82 @@ function shiftField(dir: 'up' | 'down' | 'left' | 'right') {
     });
 }
 
+// ─── LIFT: 段・列を丸ごと動かす（設計 tetlabo-quiz-editor-reverse.md §2） ───
+const LIFT_NAMES: Record<LiftUnit, string> = { row: '段', col: '列' };
+function otherUnit(u: LiftUnit): LiftUnit { return u === 'row' ? 'col' : 'row'; }
+/** 動かすマス（強調用）。上下はその上も一緒、左右はその段・その列だけ */
+function liftCells(unit: LiftUnit, axis: 'x' | 'y', r: number, c: number): [number, number][] {
+    const top = viewTop(doc.rule), out: [number, number][] = [];
+    for (let y = top; y < rows(doc.rule); y++) for (let x = 0; x < cols(doc.rule); x++) {
+        if (axis === 'y' ? y <= r && (unit === 'row' || x === c) : (unit === 'row' ? y === r : x === c)) out.push([y, x]);
+    }
+    return out;
+}
+/** U / D: カーソルの位置から上を 1 段上げる / カーソルの位置が空なら上を 1 段下ろす */
+function liftAtCursor(up: boolean, unit: LiftUnit) {
+    const { r, c } = ui.cursor, top = viewTop(doc.rule);
+    const what = unit === 'row' ? '段' : 'マス';
+    if (!up && (unit === 'row' ? doc.field[r].some(v => v !== 0) : doc.field[r][c] !== 0)) {
+        warnStatus(`カーソルの${what}が空の時だけ、上を下ろせます`);
+        return;
+    }
+    if (!up && r <= top) return;
+    const res = up ? liftField(doc.field, unit, r, c, 1, top) : liftField(doc.field, unit, r - 1, c, -1, top);
+    if (JSON.stringify(res.field) === JSON.stringify(doc.field)) {
+        const any = liftCells(unit, 'y', r, c).some(([y, x]) => doc.field[y][x] !== 0);
+        if (up && any) warnStatus('一番上まで埋まっているため、これ以上持ち上げられません');
+        return;
+    }
+    commit(() => { doc.field = res.field; }, `lift:${up}:${unit}:${r}:${c}`);
+}
+/** , / .: 列を隣へ運ぶ（カーソルも付いていく）・段を横へずらす */
+function slideAtCursor(dx: 1 | -1, unit: LiftUnit) {
+    const { r, c } = ui.cursor;
+    const res = slideField(doc.field, unit, r, c, dx);
+    if (!res.moved) return;
+    if (unit === 'col') ui.cursor.c = c + res.moved;
+    if (JSON.stringify(res.field) === JSON.stringify(doc.field)) { renderField(); return; }
+    commit(() => { doc.field = res.field; }, `slide:${unit}`);
+}
+
+/** ドラッグ中の LIFT。base = つかんだ時の盤面（毎回ここから計算し直すので、戻せば元に戻る） */
+let liftDrag: { unit: LiftUnit; from: { r: number; c: number }; doc: EditorDoc; base: string; axis: 'x' | 'y' | null; board: number[][]; cells: [number, number][]; moved: number } | null = null;
+function startLift(p: { r: number; c: number }, unit: LiftUnit) {
+    liftDrag = {
+        unit, from: { ...p }, doc, base: JSON.stringify(doc.field), axis: null,
+        board: doc.field.map(r => r.slice()), cells: liftCells(unit, 'y', p.r, p.c), moved: 0,
+    };
+    renderField();
+}
+/** 動かす向きは最初にマスをまたいだ方向で決め、つかんだマスに戻るまで変えない（斜めに動かして両方動かないように） */
+function moveLift(e: PointerEvent) {
+    const L = liftDrag;
+    if (!L) return;
+    const rect = fieldCanvas.getBoundingClientRect();
+    const s = rect.width / cols(doc.rule);
+    const c = Math.floor((e.clientX - rect.left) / s), r = viewTop(doc.rule) + Math.floor((e.clientY - rect.top) / s);   // 盤面の外へ出ても続ける
+    const dx = c - L.from.c, dy = r - L.from.r;
+    if (!dx && !dy) L.axis = null;
+    else if (!L.axis) L.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    const base = JSON.parse(L.base) as number[][];
+    const res = L.axis === 'x' ? slideField(base, L.unit, L.from.r, L.from.c, dx)
+        : liftField(base, L.unit, L.from.r, L.from.c, L.axis ? -dy : 0, viewTop(doc.rule));
+    L.board = res.field;
+    L.moved = res.moved;
+    L.cells = L.axis === 'x' ? liftCells(L.unit, 'x', L.from.r, L.unit === 'col' ? L.from.c + res.moved : L.from.c)
+        : liftCells(L.unit, 'y', L.from.r - res.moved, L.from.c);
+    renderField();
+}
+function endLift(apply: boolean) {
+    const L = liftDrag;
+    if (!L) return;
+    liftDrag = null;
+    ui.cursor = { r: L.from.r, c: L.axis === 'x' && L.unit === 'col' ? L.from.c + L.moved : L.from.c };
+    // ドラッグ中に UNDO 等で盤面が変わっていたら反映しない
+    if (apply && doc === L.doc && JSON.stringify(doc.field) === L.base && JSON.stringify(L.board) !== L.base) commit(() => { doc.field = L.board; });
+    else renderField();
+}
+
 function mirrorField() { commit(() => { for (const row of doc.field) row.reverse(); }); }
 function clearField() { commit(() => { doc.field = emptyField(doc.rule); }); }
 
@@ -1503,6 +1595,12 @@ fieldCanvas.addEventListener('pointerdown', e => {
     const touch = e.pointerType !== 'mouse';
     touchDown = touch;
     if (!touch) focusField();
+    // LIFT: Alt+ドラッグ（PAINT・STAMP）か、LIFT ボタンがオンの PAINT のドラッグ。Shift で段 ⇔ 列
+    if (e.button === 0 && !(e.ctrlKey && isMac()) && (ui.mode === 'paint' ? e.altKey || !!ui.lift : e.altKey && place.sub === 'stamp')) {
+        const unit = (ui.mode === 'paint' && ui.lift) || defaultLiftUnit(doc.rule);
+        startLift(p, e.shiftKey ? otherUnit(unit) : unit);
+        return;
+    }
     if (ui.mode === 'place') {
         place.hoverAt(p.r, p.c);
         // テト譜のミノ配置: 左クリックで確定・右クリックで右回転。
@@ -1523,6 +1621,7 @@ fieldCanvas.addEventListener('pointerdown', e => {
 });
 fieldCanvas.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse' && !touchDown) return;
+    if (liftDrag) { moveLift(e); return; }
     const p = cellAt(e);
     const changed = (p?.r !== ui.hover?.r) || (p?.c !== ui.hover?.c);
     ui.hover = p;
@@ -1545,6 +1644,7 @@ fieldCanvas.addEventListener('pointermove', e => {
 });
 fieldCanvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { ui.hover = null; renderField(); } });
 function endPointer(e: PointerEvent) {
+    endLift(e.type === 'pointerup');
     dragPaint = null;
     if (e.pointerType !== 'mouse') { touchDown = false; ui.hover = null; renderField(); }
 }
@@ -1589,6 +1689,9 @@ function handleFieldKey(e: KeyboardEvent): boolean {
     }
     if (e.key === 'Delete' && e.shiftKey) { clearField(); return true; }
 
+    // LIFT: 列を左右へ運ぶ（Shift はその段だけ横へずらす）
+    if (e.code === 'Comma' || e.code === 'Period') { slideAtCursor(e.code === 'Period' ? 1 : -1, e.shiftKey ? 'row' : 'col'); return true; }
+
     // 色選択: 数字（JSON の ID と一致）・TET はミノ頭文字
     const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
     if (digit && !e.altKey) {
@@ -1612,8 +1715,9 @@ function handleFieldKey(e: KeyboardEvent): boolean {
         renderPalette();
         return true;
     }
-    if (letter === 'R') { ui.rowMode = !ui.rowMode; renderPalette(); renderPlace(); renderField(); return true; }
+    if (letter === 'R') { toggleRowMode(); return true; }
     if (letter === 'M') { mirrorField(); return true; }
+    if (letter === 'U' || letter === 'D') { liftAtCursor(letter === 'U', e.shiftKey ? otherUnit(defaultLiftUnit(doc.rule)) : defaultLiftUnit(doc.rule)); return true; }
     return false;
 }
 
@@ -1866,7 +1970,20 @@ $('palette').addEventListener('click', e => {
     renderPalette();
     focusField();
 });
-$('btn-row').addEventListener('click', () => { ui.rowMode = !ui.rowMode; renderPalette(); renderPlace(); focusField(); });
+/** ROW（行塗り）と LIFT はどちらもドラッグの意味を変えるので、同時にはオンにしない */
+function toggleRowMode() {
+    ui.rowMode = !ui.rowMode;
+    if (ui.rowMode) ui.lift = null;
+    renderPalette(); renderPlace(); renderStatusbar(); renderField();
+}
+$('btn-row').addEventListener('click', () => { toggleRowMode(); focusField(); });
+$('btn-lift').addEventListener('click', () => {
+    const def = defaultLiftUnit(doc.rule);
+    ui.lift = ui.lift === null ? def : ui.lift === def ? otherUnit(def) : null;
+    if (ui.lift) ui.rowMode = false;
+    renderPalette(); renderPlace(); renderStatusbar(); renderField();
+    focusField();
+});
 $('btn-mirror').addEventListener('click', () => { mirrorField(); focusField(); });
 $('btn-clear').addEventListener('click', () => { clearField(); focusField(); });
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-shift]')) {
