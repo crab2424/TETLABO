@@ -1051,11 +1051,7 @@ class QuizManager {
         this._failedByDummy    = false;
 
         // ★追加: プレビュー待機中なら解除する
-        if (window._quizPreviewHandler) {
-            document.removeEventListener('keydown', window._quizPreviewHandler, true);
-            window._quizPreviewHandler = null;
-            if (typeof hideQuizPreviewUI === 'function') hideQuizPreviewUI();
-        }
+        _cancelStartWait();
 
         // 参照も破棄
         this._originalPopMino = null;
@@ -1339,6 +1335,7 @@ async function startQuizLevel(levelData) {
 
         // initGame してからカウントダウン経由でフィールド初期化
         await new Promise(resolve => pg.initGame(resolve));
+        if (window._quizManager !== manager) return; // 準備の間に抜けた・やり直された
 
         // ★ initGame 完了で PuyoGame._sharedImages のロードが保証されたので、
         //    NEXT一覧を共有画像で再描画する（初回コールドスタート時の描画漏れ対策）。
@@ -1521,30 +1518,69 @@ function hideQuizPreviewUI() {
     if (overlay) overlay.style.display = 'none';
 }
 
+// 開始待ちをやめる（始まったとき・途中で抜けたとき・やり直したとき共通）
+function _cancelStartWait() {
+    if (_quizStartPadRaf !== null) cancelAnimationFrame(_quizStartPadRaf);
+    _quizStartPadRaf = null;
+    if (!window._quizPreviewHandler) return;
+    document.removeEventListener('keydown', window._quizPreviewHandler, true);
+    window._quizPreviewHandler = null;
+    hideQuizPreviewUI();
+}
+
+let _quizStartPadRaf = null; // 開始待ちの間だけ回す、パッドの読み取り
+
+// ハードドロップに割り当てたボタン・軸か、左スティックの上が、どれかのパッドで押されているか
+// （読み方は game/tet/input.js・game/puyo/input.js の pollGamepad と同じ）
+function _quizPadStartPressed() {
+    let pads = [];
+    try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { /* 使えない環境 */ }
+    const binds = currentGamepadConfig.hardDrop || [];
+    return [...pads].some(pad => pad && pad.connected !== false && (
+        pad.axes[1] <= -currentGamepadOptions.deadzone
+        || binds.some(m => (m.type === 'button' ? pad.buttons[m.index]?.pressed : Math.abs(pad.axes[m.index] || 0) > 0.5))
+    ));
+}
+
 function _waitForStartInput(onStart) {
+    _cancelStartWait();
     showQuizPreviewUI();
-    
+
+    const begin = () => {
+        _cancelStartWait();
+        onStart();
+    };
+
     window._quizPreviewHandler = (e) => {
-        // ハードドロップに割り当てられがちなキー (スペース, 上矢印, W) + 念のためEnter
-        const startKeys = ['Space', 'ArrowUp', 'KeyW', 'Enter', 'w', 'W', ' '];
-        
-        // ブラウザのデフォルト操作（F12、リロードなど）は通す
-        if (e.key && (e.key.startsWith('F') || e.ctrlKey || e.metaKey)) return;
+        // 割り当てたハードドロップのキー + 割り当てられがちなキー (スペース, 上矢印, W) + 念のためEnter
+        const startKeys = ['Space', 'ArrowUp', 'KeyW', 'Enter', ...(currentKeys.hardDrop?.codes || [])];
+        const isStart = startKeys.includes(e.code) || startKeys.includes(e.key);
+
+        // ブラウザのデフォルト操作（F12、リロードなど）は通す。Ctrl などを単独で割り当てているときは開始に使う
+        if ((e.ctrlKey || e.metaKey) && !['Control', 'Meta'].includes(e.key)) return;
+        if (!isStart && (/^F\d+$/.test(e.key) || e.ctrlKey || e.metaKey)) return;
 
         // イベントの伝播をキャプチャ段階で止めることで、ゲームのpauseや移動操作を完全に無効化する
         e.preventDefault();
         e.stopPropagation();
 
-        if (startKeys.includes(e.key) || startKeys.includes(e.code)) {
-            document.removeEventListener('keydown', window._quizPreviewHandler, true);
-            window._quizPreviewHandler = null;
-            hideQuizPreviewUI();
-            onStart();
-        }
+        if (isStart) begin();
     };
 
     // 第3引数に true を指定してキャプチャフェーズでフックし、ゲームの既存ハンドラより先に処理・ブロックする
     document.addEventListener('keydown', window._quizPreviewHandler, true);
+
+    // メニューのパッド操作（app/focus_nav.js）はゲーム画面では止まっているので、ここで読む。
+    // 押しっぱなしで入ってきたボタンでは始めず、離してからの押し始めだけを受ける
+    let prev = _quizPadStartPressed();
+    const poll = () => {
+        _quizStartPadRaf = requestAnimationFrame(poll);
+        const pressed = _quizPadStartPressed();
+        const fresh = pressed && !prev;
+        prev = pressed;
+        if (fresh) begin();
+    };
+    _quizStartPadRaf = requestAnimationFrame(poll);
 }
 
 
