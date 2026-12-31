@@ -73,7 +73,7 @@ static int  g_zoneIncoming  = 0;
 static bool g_zoneNear      = false;
 // §25: 前半（終盤でなく、ZONE 段がこの段数未満）は段の価値を足さず、ふだんと同じ点で T-Spin・4 ラインを狙う。
 //   段の価値はマージン・火力補正の倍率ごと大きくなるので、倍率がかかるほど 1〜2 段消しが T-Spin より上に来ていた
-static const int ZONE_EARLY_LINES  = 10;
+static const int ZONE_EARLY_LINES  = 10;   // 以下 4 つ（EARLY_LINES・NEAR_HEIGHT・NEAR_MOVES・ATK_W）は既定。JS が渡せばそちら（§26）
 static bool g_zoneEarly     = false;
 static const int ZONE_LINE_BONUS   = 4000; // 終盤: 1 段消すごとの加点（4 ライン 1000・TSD 2560 より上＝段数が第一、火力は次点）
 static const int ZONE_NEAR_HEIGHT  = 16;   // 終盤とみなす高さ（ZONE 段＋その上の積み。枠は 20 段）
@@ -101,6 +101,12 @@ static const int ZONE_END_SAVE_MOVES = ZONE_END_SAVE_DEF;    // §22: 出現位�
 #define ZONE_ATK_W_DEF 400
 #endif
 static const int ZONE_ATK_W = ZONE_ATK_W_DEF; // 火力 1 段あたりの点（300/400/600/1000 を測って 400。§22）
+// §26: JS（cpu6.js ZONE_PARAMS）が火力表の後ろに付ける値。探索のたびに入れ直す
+static const int ZONE_PARAM_MAGIC = 7778;     // 火力表の直後がこれなら、続く 4 個が下の 4 つ
+static int  g_zoneEarlyLines = ZONE_EARLY_LINES;
+static int  g_zoneNearHeight = ZONE_NEAR_HEIGHT;
+static int  g_zoneNearMoves  = ZONE_NEAR_MOVES;
+static int  g_zoneAtkW       = ZONE_ATK_W;
 static const int ZONE_TABLE_MAGIC = 7777;     // weightsArray[40] がこれなら [41] に段数の数、[42..] に火力表（[39] は holeWellMask）
 static int  g_zoneTableN = 0;
 static int  g_zoneTable[48];
@@ -378,11 +384,22 @@ void searchBestMoveWasm(
     EvalWeights w = unpackWeights(weightsArray);
     // §22: ZONE の終了時の火力表（段数 0..N-1 の合計火力。発動中だけ JS が付ける）
     g_zoneTableN = 0;
+    g_zoneEarlyLines = ZONE_EARLY_LINES;
+    g_zoneNearHeight = ZONE_NEAR_HEIGHT;
+    g_zoneNearMoves  = ZONE_NEAR_MOVES;
+    g_zoneAtkW       = ZONE_ATK_W;
     if (boardData[0] >= 100 && weightsArray[40] == ZONE_TABLE_MAGIC) {
         int n = weightsArray[41];
         if (n > 48) n = 48;
         for (int i = 0; i < n; i++) g_zoneTable[i] = weightsArray[42 + i];
         g_zoneTableN = n > 0 ? n : 0;
+        const int* p = weightsArray + 42 + g_zoneTableN;
+        if (p[0] == ZONE_PARAM_MAGIC) {
+            g_zoneEarlyLines = p[1];
+            g_zoneNearHeight = p[2];
+            g_zoneNearMoves  = p[3];
+            g_zoneAtkW       = p[4];
+        }
     }
 
     // ★深さ8対応: current + next1..next8 + 終端0 = 10要素
@@ -408,9 +425,9 @@ void searchBestMoveWasm(
     const bool holdOff = (canHold == 0 && holdType == -1);
     g_zoneMovesLeft = zn ? (zoneMovesLeft > 0 ? zoneMovesLeft : 0) : 0;
     g_zoneIncoming  = zn ? (incoming > 0 ? incoming : 0) : 0;
-    g_zoneNear = zn && (baseBoard.zone + baseMaxHeight >= ZONE_NEAR_HEIGHT
-                        || (g_zoneMovesLeft > 0 && g_zoneMovesLeft <= ZONE_NEAR_MOVES));
-    g_zoneEarly = zn && !g_zoneNear && baseBoard.zone < ZONE_EARLY_LINES;
+    g_zoneNear = zn && (baseBoard.zone + baseMaxHeight >= g_zoneNearHeight
+                        || (g_zoneMovesLeft > 0 && g_zoneMovesLeft <= g_zoneNearMoves));
+    g_zoneEarly = zn && !g_zoneNear && baseBoard.zone < g_zoneEarlyLines;
     // §22: 表は 20 段から急に伸びるので、8 手の読みでは手前の段の価値が見えない（16 段から 1 段増やしても火力 +1 など）。
     //   いまの段数から ZONE_GOAL 段までの平均の伸びを、1 段の価値の下限にする（先の段の価値を手前にならす）
     g_zoneSlopeX10 = 0;
@@ -550,7 +567,7 @@ void searchBestMoveWasm(
                     const int disc = std::max(100 - ZONE_STEP_DISC * (step_num - 1), 50);
                     for (int l = zBefore + 1; l <= zAfter; l++) {
                         const int d10 = (zoneTableAt(l) - zoneTableAt(l - 1)) * 10;
-                        eventScore += std::max(d10, (g_zoneNear && l <= ZONE_GOAL) ? g_zoneSlopeX10 : 0) * ZONE_ATK_W / 10 * disc / 100;
+                        eventScore += std::max(d10, (g_zoneNear && l <= ZONE_GOAL) ? g_zoneSlopeX10 : 0) * g_zoneAtkW / 10 * disc / 100;
                     }
                 } else if (g_zoneNear) {
                     // 表が無いとき（古い JS）: 終盤は消した段数が第一（§20）

@@ -9,8 +9,31 @@ window.CPU6 = class {
     // ★ 思考用 worker の URL（CpuWorkerPool が使い回す。ロード画面の prewarm もこれを見る）。
     //   wasm を再ビルドしたらここの ?v= を上げること。
     static WORKER_URLS = [
-        'cpu/tet/lv6/wasm/cpu_worker6.js?v=32',
+        'cpu/tet/lv6/wasm/cpu_worker6.js?v=33',
     ];
+
+    // ── ZONE（VERSUS）の発動中だけの調整。どちらも 1 手ごとに読むので、このファイルを書き換えるか、
+    //    コンソールから CPU6.ZONE_WEIGHTS.early.lineClear = 500 のように変えれば次の手から効く（wasm の作り直しは不要）。
+    //    設計 tetlabo-zone-versus-cpu-design.md §26
+    //
+    // 発動中だけ上書きする重み。名前は下の this.weights と同じ。書いていない名前はふだんの値のまま。
+    //   early … 前半（ZONE 段が earlyLines 未満で、終盤でない）
+    //   late  … それ以外（10 段目以降と終盤）
+    // 例: early: { lineClear: 500 } … 前半の 1 段消しを減らす（点は lineClear ×（段数 − 2）なので 1 段消しは減点）
+    static ZONE_WEIGHTS = {
+        early: {
+        },
+        late: {
+        },
+    };
+    // 探索（native/cpu6.cpp）の ZONE の決まり。ここの値がそのまま使われる
+    static ZONE_PARAMS = {
+        earlyLines: 10,   // 前半とみなす ZONE 段数（未満）。前半は段を消すこと自体の加点（lineValue）を足さない。0 で前半なし
+        nearHeight: 16,   // 終盤とみなす高さ（ZONE 段＋その上の積み。枠は 20 段）
+        nearMoves: 8,     // 終盤とみなす残り手数
+        lineValue: 400,   // 前半を過ぎてからの段の加点（終了時の火力 1 段あたりの点。大きいほど段数を優先）
+    };
+
     constructor(gameInstance) {
         this.game = gameInstance;
         this.isActive = false;
@@ -801,6 +824,25 @@ window.CPU6 = class {
         this.game.cpuFrame(() => this.updateLoop());
     }
 
+    // この手の思考に使う重み。ZONE（VERSUS）の発動中は ZONE_WEIGHTS を重ねる（元の this.weights は変えない）
+    currentWeights() {
+        const g = this.game;
+        if (!g || !g.zoneActive || !g.isVersusMode) return this.weights;
+        const Z = this.constructor.ZONE_WEIGHTS || {};
+        return Object.assign({}, this.weights, this.isZoneEarly() ? Z.early : Z.late);
+    }
+
+    // 前半か。探索（cpu6.cpp の g_zoneEarly）と同じ決め方
+    isZoneEarly() {
+        const g = this.game, P = this.constructor.ZONE_PARAMS;
+        if (g.zoneLines >= P.earlyLines) return false;
+        let top = 20;
+        for (const b of g.field.blocks) if (b.y < top) top = b.y;
+        if (20 - top >= P.nearHeight) return false;   // ZONE 段も盤面の底にあるので、これが ZONE 段込みの高さ
+        const left = window.CpuZone ? CpuZone.movesLeft(g, 6) : 0;
+        return !(left > 0 && left <= P.nearMoves);
+    }
+
     requestSingleEvaluation(type, rot, x, y) {
         if (!this.workerReady) return;
         this.isCalculatingSingle = true;
@@ -817,37 +859,38 @@ window.CPU6 = class {
         // ZONE の発動中は印を付ける（探索が ZONE 段を消えない床として読む。cpu/tet/cpu_zone.js）
         if (window.CpuZone) CpuZone.stampBoard(boardBuffer, this.game);
 
+        const w = this.currentWeights();
         let weightsArray = new Int32Array([
-            this.weights.lineClear, this.weights.hole, this.weights.heightLimit,
-            this.weights.step3Plus, this.weights.flat, this.weights.step1Good, 
-            this.weights.step1Bad, this.weights.step2, this.weights.groundedBonus, 
-            this.weights.touchingBonus, 
-            this.weights.iWell, this.weights.iWellOver, this.weights.blocksOverHole,
-            this.weights.line4, this.weights.downstackGood, this.weights.downstackBad,
-            Math.round(this.weights.P1_WEIGHT * 100), 
-            this.weights.tSlotTsd,                    // [17] ★Phase2改名
-            this.weights.tSlotReady,                  // [18] ★Phase2改名
-            this.weights.tSlotTss,                    // [19] ★Phase2改名
-            this.weights.tssClear,                    
-            this.weights.tsdClear,                    
-            this.weights.tsdHolePenalty,              
-            this.weights.pureHole,                    
-            this.weights.comboBonus,                  
-            this.weights.btbKeep,
-            this.weights.renCutPenalty,
-            this.weights.tsmMiniPenalty,
-            this.weights.tMinoNoClearPenalty,
-            this.weights.tsdSetup,
-            this.weights.tsdSetupOver,
-            this.weights.slopeBonus,
-            this.weights.slopePenalty,
-            this.weights.centerDip,             // ★追加 [33]
-            this.weights.tstClear,              // ★Phase1: [34]（旧fireを置換。C++ EvalWeights.tstClear）
-            this.weights.b2bHold,               // ★追加 [35]
-            this.weights.tSlotTst,              // ★Phase3追加 [36]
-            this.weights.tSlotReadyFin,         // ★追加 [37]
-            this.weights.tSlotReadyTst,         // ★追加 [38]
-            this.weights.holeWellMask           // [39]
+            w.lineClear, w.hole, w.heightLimit,
+            w.step3Plus, w.flat, w.step1Good, 
+            w.step1Bad, w.step2, w.groundedBonus, 
+            w.touchingBonus, 
+            w.iWell, w.iWellOver, w.blocksOverHole,
+            w.line4, w.downstackGood, w.downstackBad,
+            Math.round(w.P1_WEIGHT * 100), 
+            w.tSlotTsd,                    // [17] ★Phase2改名
+            w.tSlotReady,                  // [18] ★Phase2改名
+            w.tSlotTss,                    // [19] ★Phase2改名
+            w.tssClear,                    
+            w.tsdClear,                    
+            w.tsdHolePenalty,              
+            w.pureHole,                    
+            w.comboBonus,                  
+            w.btbKeep,
+            w.renCutPenalty,
+            w.tsmMiniPenalty,
+            w.tMinoNoClearPenalty,
+            w.tsdSetup,
+            w.tsdSetupOver,
+            w.slopeBonus,
+            w.slopePenalty,
+            w.centerDip,             // ★追加 [33]
+            w.tstClear,              // ★Phase1: [34]（旧fireを置換。C++ EvalWeights.tstClear）
+            w.b2bHold,               // ★追加 [35]
+            w.tSlotTst,              // ★Phase3追加 [36]
+            w.tSlotReadyFin,         // ★追加 [37]
+            w.tSlotReadyTst,         // ★追加 [38]
+            w.holeWellMask           // [39]
         ]);
 
         const currentRen = this.game.ren || 0;
@@ -902,46 +945,50 @@ window.CPU6 = class {
         // ZONE の発動中は印を付ける（探索が ZONE 段を消えない床として読む。cpu/tet/cpu_zone.js）
         if (window.CpuZone) CpuZone.stampBoard(boardBuffer, this.game);
 
+        const w = this.currentWeights();
         let weightsArray = new Int32Array([
-            this.weights.lineClear, this.weights.hole, this.weights.heightLimit,
-            this.weights.step3Plus, this.weights.flat, this.weights.step1Good,
-            this.weights.step1Bad, this.weights.step2, this.weights.groundedBonus,
-            this.weights.touchingBonus,
-            this.weights.iWell, this.weights.iWellOver, this.weights.blocksOverHole,
-            this.weights.line4, this.weights.downstackGood, this.weights.downstackBad,
-            Math.round(this.weights.P1_WEIGHT * 100),
-            this.weights.tSlotTsd,                    // [17] ★Phase2改名
-            this.weights.tSlotReady,                  // [18] ★Phase2改名
-            this.weights.tSlotTss,                    // [19] ★Phase2改名
-            this.weights.tssClear,
-            this.weights.tsdClear,
-            this.weights.tsdHolePenalty,
-            this.weights.pureHole,
-            this.weights.comboBonus,
-            this.weights.btbKeep,
-            this.weights.renCutPenalty,
-            this.weights.tsmMiniPenalty,
-            this.weights.tMinoNoClearPenalty,
-            this.weights.tsdSetup,
-            this.weights.tsdSetupOver,
-            this.weights.slopeBonus,
-            this.weights.slopePenalty,
-            this.weights.centerDip,             // ★追加 [33]
-            this.weights.tstClear,              // ★Phase1: [34]（旧fireを置換。C++ EvalWeights.tstClear）
-            this.weights.b2bHold,               // ★追加 [35]
-            this.weights.tSlotTst,              // ★Phase3追加 [36]
-            this.weights.tSlotReadyFin,         // ★追加 [37]
-            this.weights.tSlotReadyTst,         // ★追加 [38]
-            this.weights.holeWellMask           // [39]
+            w.lineClear, w.hole, w.heightLimit,
+            w.step3Plus, w.flat, w.step1Good,
+            w.step1Bad, w.step2, w.groundedBonus,
+            w.touchingBonus,
+            w.iWell, w.iWellOver, w.blocksOverHole,
+            w.line4, w.downstackGood, w.downstackBad,
+            Math.round(w.P1_WEIGHT * 100),
+            w.tSlotTsd,                    // [17] ★Phase2改名
+            w.tSlotReady,                  // [18] ★Phase2改名
+            w.tSlotTss,                    // [19] ★Phase2改名
+            w.tssClear,
+            w.tsdClear,
+            w.tsdHolePenalty,
+            w.pureHole,
+            w.comboBonus,
+            w.btbKeep,
+            w.renCutPenalty,
+            w.tsmMiniPenalty,
+            w.tMinoNoClearPenalty,
+            w.tsdSetup,
+            w.tsdSetupOver,
+            w.slopeBonus,
+            w.slopePenalty,
+            w.centerDip,             // ★追加 [33]
+            w.tstClear,              // ★Phase1: [34]（旧fireを置換。C++ EvalWeights.tstClear）
+            w.b2bHold,               // ★追加 [35]
+            w.tSlotTst,              // ★Phase3追加 [36]
+            w.tSlotReadyFin,         // ★追加 [37]
+            w.tSlotReadyTst,         // ★追加 [38]
+            w.holeWellMask           // [39]
         ]);
         // §22: ZONE の発動中は [40..] に終了時の火力表（7777・段数の数・表。cpu_zone.js zoneTable）
         const zt = window.CpuZone ? CpuZone.zoneTable(this.game) : null;
         if (zt) {
-            const wa = new Int32Array(42 + zt.length);
+            const P = this.constructor.ZONE_PARAMS;
+            const wa = new Int32Array(42 + zt.length + 5);
             wa.set(weightsArray, 0);
             wa[40] = 7777;
             wa[41] = zt.length;
             wa.set(zt, 42);
+            // §26: 表の後ろに ZONE の決まり（7778・前半の段数・終盤の高さ・終盤の手数・段の加点）
+            wa.set([7778, P.earlyLines, P.nearHeight, P.nearMoves, P.lineValue], 42 + zt.length);
             weightsArray = wa;
         }
 
