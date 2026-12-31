@@ -3,8 +3,9 @@
 //
 // サーバーから届いた「部品の並び」を上から描く。HTML は受け取らず、文字は必ず文字として入れる。
 //   text  … { v } または { runs: [[文字, 濃さ 0〜1], …] }、big / center
-//   cells … { rows, rule: 'tet'|'puyo', size, dim, from }  マス目の絵（文字は quiz.js の盤面と同じ）。
+//   cells … { rows, rule: 'tet'|'puyo', size, dim, from, always }  マス目の絵（文字は quiz.js の盤面と同じ）。
 //           dim＝暗くする文字 / from＝初めに見せて、rows へ入れ替わる絵（下と左をそろえる）
+//           always＝盤面の上の帯にも出す（ふだんは、同じ絵が盤面に残っているので帯では省く）
 //   tiles … { v: ['t<ミノ><右へ回した回数>' | 'p<ぷよ><0>' | '?'（読めない札）| '='＋文字] }
 //   arrange … { v: 札の並び }  並べ替えて回せる札。答えは tiles:<札>,<札>,…
 //   fill … { rows: [[見出し, [札 | '' = 空き, …]], …], cols: [列の見出し], v: 選べる札 }  空き 1 つに札をはめる。答えは tiles:<札>
@@ -110,7 +111,11 @@ window.NazoPage = (() => {
             if (b.runs) window.Nazo.renderRuns(p, b.runs);
             return p;
         }
-        if (b.t === 'cells') return cells(b.rows, b);
+        if (b.t === 'cells') {
+            const pic = cells(b.rows, b);
+            pic.classList.toggle('is-always', !!b.always);
+            return pic;
+        }
         if (b.t === 'tiles') {
             const row = el('div', 'nazo-tiles');
             b.v.forEach(name => row.append(tile(name)));
@@ -167,12 +172,12 @@ window.NazoPage = (() => {
         const open = !!item && !item.solved && item.step === 0;
         const done = item && !open ? window.Nazo.solvedWith(item.k, 0).slice('tiles:'.length).split(',') : null;
         const st = open ? (arranged[item.k] ||= { v: [...b.v], held: null }) : { v: done || b.v, held: null };
-        const strip = row => cells([row], { rule: 'puyo', size: 21 });
+        const strip = row => cells([row], { rule: 'puyo', size: 18 }); // ページの隅の色と同じ大きさ
         const box = el('div', 'nazo-stack');
         const pile = el('div', 'nazo-pile');
         pile.append(...(open ? swapButtons(st, strip) : st.v.map(strip)));
         const side = el('div', 'nazo-stack-side');
-        side.append(el('span', 'nazo-slot-head', b.restLabel), cells([b.rest], { rule: 'puyo', size: 21 }));
+        side.append(el('span', 'nazo-slot-head', b.restLabel), cells([b.rest], { rule: 'puyo', size: 18 }));
         if (open) {
             side.append(answerButton(item.k, () => answer(item.k, 'tiles:' + st.v.join(','))));
         } else if (item) side.append(startButton(item.k));
@@ -389,19 +394,23 @@ window.NazoPage = (() => {
         const brief = short && item.page.brief;
         page.append(el('h3', 'nazo-heading', item.page.title), ...item.page.blocks.slice(0, brief || undefined).map(b => block(b, null)).filter(Boolean));
         if (brief) page.append(el('p', 'nazo-help', `続きは ${state.menu.label} で`));
-        if (item.page.corner) {
-            const foot = el('div', 'nazo-paper-foot');
-            if (state.stamp) {
-                const stamp = el('div', 'nazo-stamp');
-                stamp.append(...state.stamp.map(b => block({ size: 9, ...b }, null)).filter(Boolean));
-                foot.append(stamp);
-            }
-            const corner = cells([item.page.corner], { rule: 'puyo', size: 18 });
-            corner.classList.add('nazo-corner');
-            foot.append(corner);
-            page.append(foot);
-        }
+        if (short) page.append(...footOf(state, item));
         return page;
+    }
+
+    // 解いたページの印と、隅の色。ARCHIVE では PUZZLE でも RECORD でも同じ所（枠の下）に出し、送らずに見比べられる
+    function footOf(state, item) {
+        if (!item.page?.corner) return [];
+        const foot = el('div', 'nazo-paper-foot');
+        if (state.stamp) {
+            const stamp = el('div', 'nazo-stamp');
+            stamp.append(...state.stamp.map(b => block({ size: 9, ...b }, null)).filter(Boolean));
+            foot.append(stamp);
+        }
+        const corner = cells([item.page.corner], { rule: 'puyo', size: 18 });
+        corner.classList.add('nazo-corner');
+        foot.append(corner);
+        return [foot];
     }
 
     const tabOf = item => tab || (item.solved ? 'record' : 'puzzle');
@@ -497,6 +506,7 @@ window.NazoPage = (() => {
         const listTop = list.scrollTop;
         list.textContent = '';
         body.textContent = '';
+        $('nazo-foot').textContent = '';
         $('nazo-title').textContent = state ? state.menu.label : '';
         $('nazo-container').classList.toggle('has-list', !!(state && state.unlocked));
         $('nazo-reset').style.display = state && state.unlocked ? '' : 'none';
@@ -520,6 +530,7 @@ window.NazoPage = (() => {
             if (listed !== item.k) showInList(list); // 選んだ項目が変わったときだけ、見える所まで送る
             listed = item.k;
             body.append(detail(state, item));
+            $('nazo-foot').append(...footOf(state, item));
             renderTabs($('nazo-tabs'), state, item);
             const now = item.k + ':' + tabOf(item);
             if (now === shown) body.scrollTop = top;

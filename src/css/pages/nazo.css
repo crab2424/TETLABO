@@ -76,6 +76,27 @@
   color-scheme: dark;
   scrollbar-color: rgba(196, 113, 245, 0.45) transparent;
 }
+/* Safari は scrollbar-color を書いても灰色のことがある。Safari だけ取り消して、下の書き方で描く
+   （ほかのブラウザは scrollbar-color が優先され、下は使われない） */
+@supports (font: -apple-system-body) {
+  #nazo-list,
+  #nazo-detail {
+    scrollbar-color: auto;
+  }
+}
+#nazo-list::-webkit-scrollbar,
+#nazo-detail::-webkit-scrollbar {
+  width: 8px;
+}
+#nazo-list::-webkit-scrollbar-track,
+#nazo-detail::-webkit-scrollbar-track {
+  background: transparent;
+}
+#nazo-list::-webkit-scrollbar-thumb,
+#nazo-detail::-webkit-scrollbar-thumb {
+  background: rgba(196, 113, 245, 0.45);
+  border-radius: 4px;
+}
 #nazo-main {
   display: flex;
   flex-direction: column;
@@ -626,6 +647,13 @@
   justify-content: space-between;
   margin-top: 8px;
 }
+/* ARCHIVE では送る枠の外に置き、タブを替えても位置が変わらない */
+#nazo-foot:empty {
+  display: none;
+}
+#nazo-foot .nazo-paper-foot {
+  margin: 0 10px 0 4px;
+}
 .nazo-paper-foot .nazo-cells {
   margin: 0;
 }
@@ -644,8 +672,8 @@
   gap: 10px;
   padding: 14px 14px 10px;
 }
-/* 残った盤面がすぐ下に見えているので、同じ絵は出さない */
-#quiz-hold-extra .nazo-paper > .nazo-cells {
+/* 残った盤面がすぐ下に見えているので、同じ絵は出さない（always の絵は出す） */
+#quiz-hold-extra .nazo-paper > .nazo-cells:not(.is-always) {
   display: none;
 }
 #quiz-hold-extra .nazo-heading {

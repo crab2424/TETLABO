@@ -122,6 +122,58 @@ function build(): { meta: NazoMeta; items: NazoItem[]; sources: Source[] } {
   };
 }
 
+// ── ぷよの連鎖（検査用。12 段目までつながる・4 つで消える・おじゃまは隣が消えると消える） ──
+const trimRows = (rows: string[]) => {
+  const cut = Math.min(...rows.map((r) => r.search(/[^.]/)).filter((n) => n >= 0));
+  return rows.map((r) => r.slice(cut).replace(/\.+$/, "")).join("/");
+};
+
+/** 1 組の置き方の全部について、連鎖の数と、始まりから終わりまでの盤面（1 連鎖ごと。空なら "-"） */
+function puyoPlays(rows: string[], pair: string): { chain: number; boards: string[] }[] {
+  const start = Array.from({ length: 6 }, (_, x) => rows.map((r) => r[x]).reverse().filter((c) => c !== "."));
+  const draw = (cols: string[][]) =>
+    Array.from({ length: Math.max(...cols.map((c) => c.length)) }, (_, y) => cols.map((c) => c[y] ?? ".").join("")).reverse().join("/") || "-";
+  const pop = (cols: string[][]): string[][] | null => {
+    const near = (x: number, y: number) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter(([a, b]) => cols[a]?.[b] && b < 12);
+    const seen = new Set<string>();
+    const gone = new Set<string>();
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < Math.min(12, cols[x].length); y++) {
+        if (cols[x][y] === "O" || seen.has(`${x},${y}`)) continue;
+        const group = [[x, y]];
+        seen.add(`${x},${y}`);
+        for (const [a, b] of group) {
+          for (const [c, d] of near(a, b)) {
+            if (cols[c][d] !== cols[x][y] || seen.has(`${c},${d}`)) continue;
+            seen.add(`${c},${d}`);
+            group.push([c, d]);
+          }
+        }
+        if (group.length < 4) continue;
+        for (const [a, b] of group) {
+          gone.add(`${a},${b}`);
+          for (const [c, d] of near(a, b)) if (cols[c][d] === "O") gone.add(`${c},${d}`);
+        }
+      }
+    }
+    return gone.size ? cols.map((col, x) => col.filter((_, y) => !gone.has(`${x},${y}`))) : null;
+  };
+  const plays = [];
+  for (const [a, b] of pair[0] === pair[1] ? [pair] : [pair, pair[1] + pair[0]]) {
+    for (let x = 0; x < 6; x++) {
+      for (const dx of x < 5 ? [0, 1] : [0]) {
+        let cols = start.map((c) => [...c]);
+        cols[x].push(a);
+        cols[x + dx].push(b);
+        const boards = [draw(cols)];
+        for (let next = pop(cols); next; next = pop(cols)) boards.push(draw((cols = next)));
+        plays.push({ chain: boards.length - 1, boards });
+      }
+    }
+  }
+  return plays;
+}
+
 // ── 検査 ────────────────────────────────────────────────────────────────
 function check({ items, sources }: ReturnType<typeof build>) {
   const seen = new Set<string>();
@@ -158,14 +210,25 @@ function check({ items, sources }: ReturnType<typeof build>) {
         if (n !== 1) fail(`${src.doc}: 正解の値が ${n} か所にある`);
       }
     }
-    // 段を積む問題: 段はほかの問題のページの隅と同じか。正しい並びが、始まる盤面と同じか
+    // 段を積む問題: 段はほかの問題のページの隅と同じか。正しい並びが、始まる盤面と同じか。
+    // 正解の盤面になる置き方が 1 通りだけか。解いた後の絵が、その途中か終わりに本当に出るか
     for (const b of src.blocks.filter((x) => x.t === "stack")) {
-      const strips = [...(b.v as string[])].sort().join();
+      const strips = b.v as string[];
       const corners = sources.flatMap((s) => s.page?.corner ?? []);
-      if (strips !== corners.filter((c) => c.length === 6).sort().join()) fail(`${src.doc}: 積む段が、ページの隅の色と合わない`);
-      if (!corners.includes(b.rest as string)) fail(`${src.doc}: 残りの 1 組が、ページの隅の色と合わない`);
+      if (new Set(strips).size !== strips.length) fail(`${src.doc}: 同じ段が 2 つある`);
+      if ([...strips].sort().join() !== [...corners].sort().join()) fail(`${src.doc}: 積む段が、ページの隅の色と合わない`);
+      if (src.level?.next.join() !== b.rest) fail(`${src.doc}: 残りの 1 組と、始まる盤面の NEXT が違う`);
       if (src.steps[0].answers[0] !== `tiles:${src.level?.rows?.join()}`) fail(`${src.doc}: 正しい並びと、始まる盤面が違う`);
+      const plays = puyoPlays(src.level?.rows ?? [], b.rest as string);
+      const wins = plays.filter((p) => judgeStep(items[i].steps[1], `board:puyo:${p.chain}:${b.rest}:${p.boards.at(-1)}`).r === "ok");
+      if (wins.length !== 1) fail(`${src.doc}: 正解になる置き方が ${wins.length} 通りある`);
+      for (const pic of (src.page?.blocks ?? []).filter((x) => x.t === "cells")) {
+        const want = trimRows(pic.rows as string[]);
+        if (!wins.some((p) => p.boards.some((x) => trimRows(x.split("/")) === want))) fail(`${src.doc}: 解いた後の絵が、盤面に出ない`);
+      }
     }
+    if (src.level?.tab === "nazo" && (!src.level.num || sources.some((s) => s !== src && s.level?.tab === "nazo" && s.level.num === src.level?.num)))
+      fail(`${src.doc}: 一覧のボタンの字（num）が無いか、ほかの問題と同じ`);
     if (src.hints.length !== 3) fail(`${src.doc}: ヒントが 3 段でない`);
     if (!src.tests?.some(([, want]) => want === "ok")) fail(`${src.doc}: 正解になる tests が無い`);
     for (const [str, want, step = 0] of src.tests ?? []) {

@@ -61,7 +61,7 @@ export interface NazoItem {
   steps: NazoStep[];
   /** 端末に送ってほしい通知の種類（start / goal / end。enter＝その問題の盤面を始めた） */
   listen?: string[];
-  /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN。step を書くと、その段が解けるまで送らない */
+  /** 盤面。形は public/quiz/quiz.js の QUIZ_HIDDEN。num＝一覧のボタンの字。step を書くと、その段が解けるまで送らない */
   level?: { step?: number; rule: "tet" | "puyo"; tab?: "tet" | "nazo"; num?: string; label?: string; [key: string]: unknown };
   decor?: NazoDecor[];
   /** 解いた後は送らない */
@@ -238,12 +238,6 @@ export function foundDecor(it: NazoItem, p: Progress): NazoDecor[] {
   });
 }
 
-/** 一覧に出す盤面の番号「章-何番目」。まだ開いていない問題も数に入れて、後から番号が変わらないようにする */
-function levelNumber(items: readonly NazoItem[], it: NazoItem): string {
-  const same = items.filter((o) => o.chapter === it.chapter && o.level?.tab === "nazo");
-  return `${it.chapter}-${same.indexOf(it) + 1}`;
-}
-
 /** 端末に返す中身。開いていない問題は、名前も数も入れない */
 export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progress) {
   const unlocked = p.solved.has(meta.entry);
@@ -258,8 +252,7 @@ export function publicState(meta: NazoMeta, items: readonly NazoItem[], p: Progr
       let level;
       if (it.level && step >= (it.level.step ?? 0)) {
         const { step: _step, ...rest } = it.level;
-        const num = it.level.num ?? levelNumber(items, it);
-        level = { ...rest, num, label: it.level.label ?? `NAZO ${num}` };
+        level = { ...rest, label: it.level.label ?? `NAZO ${it.level.num}` };
       }
       return {
         k: it.k,
