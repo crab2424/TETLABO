@@ -18,7 +18,7 @@ window.CPU6 = class {
     //
     // 発動中だけ上書きする重み。名前は下の this.weights と同じ。書いていない名前はふだんの値のまま。
     //   early … 前半（ZONE 段が earlyLines 未満で、終盤でない）
-    //   late  … それ以外（10 段目以降と終盤）
+    //   late  … それ以外（earlyLines 段から先と終盤）
     // 例: early: { lineClear: 500 } … 前半の 1 段消しを減らす（点は lineClear ×（段数 − 2）なので 1 段消しは減点）
     static ZONE_WEIGHTS = {
         early: {
@@ -28,8 +28,8 @@ window.CPU6 = class {
     };
     // 探索（native/cpu6.cpp）の ZONE の決まり。ここの値がそのまま使われる
     static ZONE_PARAMS = {
-        earlyLines: 10,   // 前半とみなす ZONE 段数（未満）。前半は段を消すこと自体の加点（lineValue）を足さない。0 で前半なし
-        nearHeight: 16,   // 終盤とみなす高さ（ZONE 段＋その上の積み。枠は 20 段）
+        earlyLines: 15,   // 前半とみなす ZONE 段数（未満）。前半は段を消すこと自体の加点（lineValue）を足さない。0 で前半なし
+        nearHeight: 19,   // 終盤とみなす高さ（ZONE 段＋その上の積み。枠は 20 段）
         nearMoves: 8,     // 終盤とみなす残り手数
         lineValue: 400,   // 前半を過ぎてからの段の加点（終了時の火力 1 段あたりの点。大きいほど段数を優先）
     };
