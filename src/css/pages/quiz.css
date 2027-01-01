@@ -448,3 +448,25 @@
   background: rgba(10, 10, 15, 0.82);
   animation: pageFade 0.9s ease-out 0.2s both;
 }
+
+/* ソフトドロップが効かないことを、押している間だけ出す（quiz.js の _showQuizBlocked） */
+#quiz-blocked {
+  position: absolute;
+  z-index: 17;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--danger);
+  box-shadow: 0 0 18px var(--danger), inset 0 0 28px color-mix(in srgb, var(--danger) 55%, transparent);
+  pointer-events: none;
+}
+#quiz-blocked > span {
+  margin-top: 40%; /* 中央のカウントダウンの数字に重ねない */
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: rgba(10, 10, 15, 0.88);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
+}

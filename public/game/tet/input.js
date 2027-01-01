@@ -144,8 +144,10 @@ Object.assign(Game.prototype, {
         const applyKeyDown = (code, repeat, now) => {
             this._heldCodes.add(code)
             for (const action in keys) {
-                if (action === 'softDrop' && this.softDropDisabled) continue // QUIZ の番号の付かない問題だけ（quiz.js noSoftDrop）
-                if (keys[action].codes.includes(code)) this.keyState[action] = true
+                if (!keys[action].codes.includes(code)) continue
+                // 効かせないのは QUIZ の番号の付かない問題だけ（quiz.js noSoftDrop）。押している間、効かないことを画面に出す
+                if (action === 'softDrop' && this.softDropDisabled) this.onSoftDropBlocked?.('key', true)
+                else this.keyState[action] = true
             }
 
             const canActNow = this.mino && !this.isCountingDown
@@ -262,6 +264,7 @@ Object.assign(Game.prototype, {
             for (const action in keys) {
                 if (keys[action].codes.includes(code) && !keys[action].codes.some(c => this._heldCodes.has(c))) {
                     this.keyState[action] = false
+                    if (action === 'softDrop') this.onSoftDropBlocked?.('key', false)
                 }
             }
 
@@ -674,7 +677,10 @@ Object.assign(Game.prototype, {
         // 単発系（ハードドロップ・ホールド）はその場で実行、継続系は keyState に反映して
         // キーボードと同じ _pollInput のロジック（DAS・ソフトドロップ・回転）を使う。
         const applyPadDown = (action, now) => {
-            if (action === 'softDrop' && this.softDropDisabled) return
+            if (action === 'softDrop' && this.softDropDisabled) {
+                this.onSoftDropBlocked?.('pad', true)
+                return
+            }
             // ZONE 発動（単発。押している間の状態は持たない）
             if (action === 'zone') {
                 if (this.zoneEnabled) this.activateZone()
@@ -741,6 +747,7 @@ Object.assign(Game.prototype, {
             if (action === 'zone') return
             if (action === 'hold') this.keyState.hold = false
             if (action === 'hardDrop' || action === 'hold') return
+            if (action === 'softDrop') this.onSoftDropBlocked?.('pad', false)
             if (!this.keyState[action]) return
             this.keyState[action] = false
             if (action === 'moveLeft') {

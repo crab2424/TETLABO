@@ -21,7 +21,7 @@ let _isQuizLevelsLoaded = false;
 //   tab                     並べるタブ（'nazo' は 3 つ目のタブ。出す問題があるときだけ見える）
 //   num / label             ボタンの字と見出し（番号の代わり）
 //   noGravity: true         自然に落とさない・自動で固定しない（PRACTICE と同じ値を使う）
-//   noSoftDrop: true        ソフトドロップを効かせない（テトのみ。キーもパッドも）
+//   noSoftDrop: true        ソフトドロップを効かせない（テトのみ。キーもパッドも）。押している間は、使えないことを盤面に出す
 //   startText               始めたときに盤面の上に出す一言
 //   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
 //   solved                  解いた印を付ける
@@ -232,7 +232,15 @@ class QuizManager {
     // ─── 自然落下と自動固定・ソフトドロップを止める（noGravity・noSoftDrop の問題だけ） ─────────
     // 盤面の部品はほかのモードと使い回すので、destroy() で必ず外す
     _applyHiddenRules(levelData, game) {
-        if (levelData.noSoftDrop) game.softDropDisabled = true;
+        if (levelData.noSoftDrop) {
+            game.softDropDisabled = true;
+            const held = new Set(); // 押している機器（'key' | 'pad'）
+            game.onSoftDropBlocked = (from, down) => {
+                if (down) held.add(from);
+                else held.delete(from);
+                _showQuizBlocked(held.size > 0 && !this.isFailed && !this.isClear);
+            };
+        }
         if (!levelData.noGravity) return;
         game.practiceNoLock = true;
         if (levelData.rule === 'tet') game.gravityDisabled = true;
@@ -242,6 +250,8 @@ class QuizManager {
 
     _clearHiddenRules(game) {
         delete game.softDropDisabled;
+        delete game.onSoftDropBlocked;
+        _showQuizBlocked(false);
         if (!this._noGravityApplied) return;
         delete game.practiceNoLock;
         delete game.practiceFallMs;
@@ -1432,6 +1442,21 @@ function _paintQuizCells(cls, cells) {
     canvas.after(layer);
 }
 
+// ソフトドロップが効かないことを、押している間だけ盤面に出す（noSoftDrop）
+function _showQuizBlocked(on) {
+    let layer = document.getElementById('quiz-blocked');
+    if (!on) { layer?.remove(); return; }
+    const canvas = document.getElementById('main-canvas');
+    if (layer || !canvas) return;
+    layer = document.createElement('div');
+    layer.id = 'quiz-blocked';
+    layer.style.cssText = `left:${canvas.offsetLeft}px;top:${canvas.offsetTop}px;width:${canvas.offsetWidth}px;height:${canvas.offsetHeight}px`;
+    const text = document.createElement('span');
+    text.textContent = 'SOFT DROP は使えない';
+    layer.append(text);
+    canvas.after(layer);
+}
+
 // ─── 番号の付かない問題の帯（盤面を残したまま、盤面の上のほうに一言とボタンを重ねる） ─────────
 // 左の空きは技の名前（TETRIS など）を出す場所なので使わない。残った盤面は下に積もるので、上に重ねれば読める
 // 開閉はフォーカス操作（app/focus_nav.js の setupOverlayWatcher）が class="active" を見て追う
@@ -1470,6 +1495,7 @@ async function _showQuizHoldBar(level, result) {
     const bar = document.getElementById('quiz-hold-bar');
     if (!bar) return;
     _showQuizStartText(null);
+    _showQuizBlocked(false);
     if (result.goal) _setQuizHoldMessage('GOAL 達成', 'ok');
     else _setQuizHoldMessage(result.over ? '置ききれなかった' : result.goal === false ? 'GOAL に届かなかった' : '', '');
     const extra = document.getElementById('quiz-hold-extra');
