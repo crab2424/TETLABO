@@ -348,14 +348,32 @@
   left: 3px;
   width: 320px;
   z-index: 16;
-  font-size: 15px;
   font-weight: 700;
-  line-height: 1.8;
   text-align: center;
-  white-space: pre-line;
   color: var(--text);
   text-shadow: 0 0 8px #000, 0 0 3px #000;
   pointer-events: none;
+}
+/* 1 行目がにじみ出た後に、2 行目を印のように押す */
+.quiz-start-lead {
+  font-size: 15px;
+  line-height: 1.8;
+  letter-spacing: 3px;
+  animation: quizStartLead 0.6s ease-out backwards;
+}
+.quiz-start-main {
+  font-size: 26px;
+  line-height: 1.5;
+  letter-spacing: 5px;
+  color: var(--success);
+  text-shadow: 0 0 14px var(--success), 0 0 8px #000, 0 0 3px #000;
+  animation: quizHoldStamp 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.quiz-start-lead + .quiz-start-main {
+  animation-delay: 0.8s;
+}
+@keyframes quizStartLead {
+  from { opacity: 0; letter-spacing: 10px; filter: blur(4px); }
 }
 #quiz-hold-bar {
   position: absolute;
@@ -412,6 +430,8 @@
   gap: 10px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .quiz-start-lead,
+  .quiz-start-main,
   #quiz-hold-bar.active,
   #quiz-hold-message,
   #quiz-hold-extra,

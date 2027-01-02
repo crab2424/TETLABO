@@ -350,14 +350,15 @@ window.Nazo = (() => {
         const said = startedOk[it.k];
         if (said) {
             delete startedOk[it.k];
-            return { message: said, kind: 'ok', extra: _paperOf(it.k) };
+            // すぐ置き終わると盤面の上の 2 行を読み切れないので、ここでは 1 文につなげて出す
+            return { message: (it.level.startText || '') + said, kind: 'ok', extra: _paperOf(it.k) };
         }
         if (result.over) return null;
         if (_owner().state?.items.find(x => x.k === it.k)?.solved) return result.goal === undefined ? { message: 'この問題は、もう解けている' } : null;
         const a = _boardAnswer(result);
         const res = await submit(it.k, a);
         if (res.r === 'ok') return { message: res.say || '正解', kind: 'ok', extra: _paperOf(it.k) };
-        if (res.r === 'near' || res.r === 'ng') return { message: res.say || '違うようだ', kind: res.r };
+        if (res.r === 'near' || res.r === 'ng') return { message: res.say || '不正解', kind: res.r };
         if (res.r === 'none') return null;
         _afterAction(_owner(), it.k, a, res);
         return { message: res.r === 'busy' ? '送りすぎです。少し待ってからメニューに戻ると、送り直します' : '通信できませんでした。メニューに戻ると、送り直します', kind: 'ng' };
@@ -490,7 +491,7 @@ window.Nazo = (() => {
         const failed = res.r === 'error' || res.r === 'busy';
         if (res.r === 'ok' || res.r === 'none') picked = null;
         else {
-            mine.text = failed ? '通信できませんでした' : res.say || '違うようだ';
+            mine.text = failed ? '通信できませんでした' : res.say || '不正解';
             mine.until = Date.now() + (failed ? 3000 : res.waitMs || 2000);
             const timer = setInterval(() => {
                 if (Date.now() >= mine.until) { clearInterval(timer); picked = null; }
@@ -530,7 +531,7 @@ window.Nazo = (() => {
         const res = await submit(it.k, 'tap:' + run.list.join(','));
         const failed = res.r === 'error' || res.r === 'busy';
         run.list = [];
-        run.note = failed ? '通信できませんでした。もう一度試してください' : res.r === 'ok' ? '' : res.say || '違うようだ';
+        run.note = failed ? '通信できませんでした。もう一度試してください' : res.r === 'ok' ? '' : res.say || '不正解';
         if (!failed) _afterAction(_owner(), it.k, '', { ...res, r: res.r === 'ok' ? 'ok' : 'ng' });
         decorate();
     }

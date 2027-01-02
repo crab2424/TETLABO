@@ -371,7 +371,7 @@ window.NazoPage = (() => {
         const res = await window.Nazo.submit(k, a);
         sending = false;
         const say = {
-            ok: '正解', near: '近い', ng: '違うようだ', none: '違うようだ',
+            ok: '正解', near: '近い', ng: '不正解', none: '不正解',
             busy: '送りすぎです。少し待ってから試してください', error: '通信できませんでした。もう一度試してください',
         }[res.r];
         message = { k, text: res.say || say, kind: res.r === 'ok' ? 'ok' : res.r === 'near' ? 'near' : 'ng' };
@@ -459,7 +459,7 @@ window.NazoPage = (() => {
         if (tabOf(item) === 'record') {
             const page = paper(item.k);
             if (page) box.append(...messageRow(item), page, ...nextRow(state));
-            else box.append(el('p', 'nazo-text is-center is-dim', 'このページは、まだ読めない。PUZZLE の問題が解けると戻ってくる'));
+            else box.append(el('p', 'nazo-text is-center is-dim', 'PUZZLE が解けると解除される'));
             return box;
         }
 

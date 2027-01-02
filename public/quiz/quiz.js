@@ -22,8 +22,8 @@ let _isQuizLevelsLoaded = false;
 //   num / label             ボタンの字と見出し（番号の代わり）
 //   noGravity: true         自然に落とさない・自動で固定しない（PRACTICE と同じ値を使う）
 //   noSoftDrop: true        ソフトドロップを効かせない（テトのみ。キーもパッドも）。押している間は、使えないことを盤面に出す
-//   startText               始めたときに盤面の上に出す一言
-//   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を startText の下に足す
+//   startText               onStart が文を返したときだけ、その前の行に出す一言
+//   onStart()               始まったときに呼ぶ。返した文（Promise でもよい）を、startText に続けて盤面の上に出す
 //   solved                  解いた印を付ける
 //   onQuit(result)          1 手以上置いてから、終わる前にやめた・やり直したときに呼ぶ（result は onEnd と同じ）
 //   guide                   次に置く場所を薄く光らせる（テトのみ）。[1 手目の段, 2 手目の段, …] で、段は上から
@@ -1463,12 +1463,18 @@ function _showQuizBlocked(on) {
 function _showQuizStartText(level) {
     const el = document.getElementById('quiz-hold-start');
     if (!el) return;
-    el.textContent = (level && level.startText) || '';
+    el.textContent = '';
     if (typeof level?.onStart !== 'function') return;
     const manager = window._quizManager;
     Promise.resolve(level.onStart()).then(text => {
         if (text && window._quizManager === manager && !manager.isFailed) {
-            el.textContent = [level.startText, text].filter(Boolean).join('\n');
+            // 1 行目が出てから 2 行目が出る。間の取り方は css/pages/quiz.css
+            el.replaceChildren(...[level.startText, text].filter(Boolean).map((line, i, all) => {
+                const row = document.createElement('div');
+                row.className = i === all.length - 1 ? 'quiz-start-main' : 'quiz-start-lead';
+                row.textContent = line;
+                return row;
+            }));
         }
     }).catch(e => console.error(e));
 }
