@@ -1460,14 +1460,19 @@ function _showQuizBlocked(on) {
 // ─── 番号の付かない問題の帯（盤面を残したまま、盤面の上のほうに一言とボタンを重ねる） ─────────
 // 左の空きは技の名前（TETRIS など）を出す場所なので使わない。残った盤面は下に積もるので、上に重ねれば読める
 // 開閉はフォーカス操作（app/focus_nav.js の setupOverlayWatcher）が class="active" を見て追う
+let _quizStartToken = 0;
+let _quizStartShown = null; // 一言を出した時刻（出さなければ 0）になる Promise。onStart の無い問題では null
+const QUIZ_START_READ_MS = 2400; // 一言が出そろって（約 1.2 秒）から読み切るまで
+
 function _showQuizStartText(level) {
+    const token = ++_quizStartToken;
+    _quizStartShown = null;
     const el = document.getElementById('quiz-hold-start');
     if (!el) return;
     el.textContent = '';
     if (typeof level?.onStart !== 'function') return;
-    const manager = window._quizManager;
-    Promise.resolve(level.onStart()).then(text => {
-        if (text && window._quizManager === manager && !manager.isFailed) {
+    _quizStartShown = Promise.resolve(level.onStart()).then(text => {
+        if (text && token === _quizStartToken) {
             // 1 行目が出てから 2 行目が出る。間の取り方は css/pages/quiz.css
             el.replaceChildren(...[level.startText, text].filter(Boolean).map((line, i, all) => {
                 const row = document.createElement('div');
@@ -1475,8 +1480,17 @@ function _showQuizStartText(level) {
                 row.textContent = line;
                 return row;
             }));
+            return performance.now();
         }
-    }).catch(e => console.error(e));
+        return 0;
+    }).catch(e => { console.error(e); return 0; });
+}
+
+// すぐ置き終わっても、始めたときの一言を読み切れるまで待つ
+async function _waitQuizStartRead() {
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const shownAt = await Promise.race([_quizStartShown, sleep(QUIZ_HOLD_WAIT_MS).then(() => 0)]);
+    if (shownAt) await sleep(Math.max(0, shownAt + QUIZ_START_READ_MS - performance.now()));
 }
 
 function _setQuizHoldMessage(text, kind) {
@@ -1500,8 +1514,13 @@ function _hideQuizHoldBar() {
 async function _showQuizHoldBar(level, result) {
     const bar = document.getElementById('quiz-hold-bar');
     if (!bar) return;
-    _showQuizStartText(null);
     _showQuizBlocked(false);
+    const token = ++_quizHoldToken;
+    if (_quizStartShown) {
+        await _waitQuizStartRead();
+        if (token !== _quizHoldToken) return;
+    }
+    _showQuizStartText(null);
     if (result.goal) _setQuizHoldMessage('GOAL 達成', 'ok');
     else _setQuizHoldMessage(result.over ? '置ききれなかった' : result.goal === false ? 'GOAL に届かなかった' : '', '');
     const extra = document.getElementById('quiz-hold-extra');
@@ -1515,7 +1534,6 @@ async function _showQuizHoldBar(level, result) {
         else handlePauseAction('quiz-levelselect');
     };
     if (result.goal) window.SeManager?.play('clear');
-    const token = ++_quizHoldToken;
     const reply = Promise.resolve(level.onEnd?.(result)).catch(e => { console.error(e); return null; }).then(res => {
         if (!res || token !== _quizHoldToken) return;
         if (res.message) _setQuizHoldMessage(res.message, res.kind);
@@ -1527,7 +1545,9 @@ async function _showQuizHoldBar(level, result) {
     });
     await Promise.race([reply, new Promise(resolve => setTimeout(resolve, QUIZ_HOLD_WAIT_MS))]);
     // 帯を開くときの初めのボタンは、一言の種類で決まる（app/focus_nav.js）
-    if (token === _quizHoldToken) bar.classList.add('active');
+    if (token !== _quizHoldToken) return;
+    bar.classList.add('active');
+    extra.scrollTop = 0;
 }
 
 // ─── QUIZプレビュー表示・待機機能（追加） ────────────────

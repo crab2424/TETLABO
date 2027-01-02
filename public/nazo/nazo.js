@@ -350,7 +350,7 @@ window.Nazo = (() => {
         const said = startedOk[it.k];
         if (said) {
             delete startedOk[it.k];
-            // すぐ置き終わると盤面の上の 2 行を読み切れないので、ここでは 1 文につなげて出す
+            // 盤面の上に 2 行で出した一言を、ここでは 1 文につなげて残す
             return { message: (it.level.startText || '') + said, kind: 'ok', extra: _paperOf(it.k) };
         }
         if (result.over) return null;

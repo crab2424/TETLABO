@@ -1674,6 +1674,11 @@
           initialIndex: (els) => document.getElementById('quiz-hold-message')?.dataset.kind === 'ok'
             ? els.findIndex(el => el.id === 'quiz-hold-back') : 0,
           onRestart: () => document.getElementById('quiz-hold-retry')?.click(),
+          // ページが枠より長いときは、上下キーでページを送る（ボタンは左右で移る）
+          scrollPane: () => {
+            const page = document.getElementById('quiz-hold-extra');
+            return page && page.scrollHeight > page.clientHeight + 1 ? page : null;
+          },
           escapeAction: () => document.getElementById('quiz-hold-back'),
         },
       }
