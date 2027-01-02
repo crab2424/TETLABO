@@ -14,6 +14,7 @@
 //       tuning  = game_tuning / display = game_display / binds = game_binds / gamepad = game_gamepad_options
 //   記録 … 全モードの自己ベスト（tetlabo_records のうち、このアカウントのものと決まった記録）
 //   成績 … プレイ記録（STATS。config/stats.js）。端末ごとの欄を持ち寄って足す（履歴は送らない）
+//   NAZO … 進み具合（正解した文字列・開いたヒント。nazo/nazo.js）。合わせ方は Nazo.mergeSync
 // 共有しないもの … 音量（game_volume）・Backend URL。端末ごとの都合で変えるものなので各端末に残す。
 //
 // 決め方
@@ -40,7 +41,9 @@
 
     let running = null;      // 実行中の sync() の Promise
     let again = false;       // 実行中に touch() が来た → 終わったらもう 1 回
+    let wantAll = false;     // 次の回で全部の区分を揃えるか（false なら NAZO だけ）
     let touchTimer = null;
+    let nazoTimer = null;
     let askedThisSession = false; // 初回の確認ダイアログを閉じて保留にした → この起動中はもう聞かない
     let interactive = false; // 確認ダイアログを出してよい回か（起動時・ログイン直後だけ。プレイ中の保存では出さない）
     let firstChoice = null;  // この回の「どちらを使うか」の答え（presets と vs_presets で 2 回聞かない）
@@ -334,13 +337,30 @@
         return JSON.stringify(Stats.getBuckets()) !== before;
     }
 
+    // ─── NAZO ─────────────────────────────────────────────
+    // 合わせた結果がアカウントと違うときだけ送る。rev が違えば断られるので、返ってきた中身と合わせ直す
+    async function _syncNazo(server, uid) {
+        let sv = server.nazo && server.nazo.data ? server.nazo : null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const data = window.Nazo?.mergeSync(uid, sv ? sv.data : null);
+            if (!data) return;
+            const r = (await _put({ nazo: { data, baseRev: sv ? sv.rev : 0, changedAt: Date.now() } })).nazo;
+            if (!r || r.accepted) return;
+            sv = r.data ? r : null;
+        }
+    }
+
     // ─── 入口 ─────────────────────────────────────────────
-    async function _syncOnce() {
+    // all = false なら NAZO だけ（試合中にも呼ばれるので、設定は取り込まない）
+    async function _syncOnce(all) {
         const me = _me();
         if (!me) return;
         const meta = _loadMeta(me.id);
         const server = await _get();
         if (!_me() || _me().id !== me.id) return; // 待っている間にログアウト・切替された
+        // ほかの区分を止めないよう、失敗は別に受ける
+        try { await _syncNazo(server, me.id); } catch (e) { console.warn('[CloudSync] nazo', e && e.message ? e.message : e); }
+        if (!all) return;
         firstChoice = null;
         const settingsApplied = await _syncSettings(meta, server);
         const recordsAdopted = await _syncRecords(meta, server, me.id);
@@ -353,15 +373,19 @@
     }
 
     // 今すぐ揃える。実行中なら、その回が終わってからもう 1 回だけ走らせる。
+    // opts.nazoOnly: NAZO の進み具合だけを揃える
     // opts.interactive: 初めて揃える端末で中身が食い違っていたら、どちらを使うか聞いてよい
     function sync(opts) {
         if (opts && opts.interactive) interactive = true;
+        if (!(opts && opts.nazoOnly)) wantAll = true;
         if (running) { again = true; return running; }
         running = (async () => {
             try {
                 do {
                     again = false;
-                    await _syncOnce();
+                    const all = wantAll;
+                    wantAll = false;
+                    await _syncOnce(all);
                 } while (again);
             } catch (e) {
                 // 通信失敗など。端末の値はそのままなので、次の touch()/起動でやり直される
@@ -392,6 +416,13 @@
         touchTimer = setTimeout(() => { sync(); }, TOUCH_DELAY_MS);
     }
 
+    // NAZO の進み具合が変わった所から呼ぶ。少し待ってからまとめて送る
+    function touchNazo() {
+        if (!_me()) return;
+        clearTimeout(nazoTimer);
+        nazoTimer = setTimeout(() => { sync({ nazoOnly: true }); }, TOUCH_DELAY_MS);
+    }
+
     // 成績（STATS）を送る機会（メインメニューに戻ったとき・タブを隠したとき）。送っていない変化があるときだけ揃える
     // （1 試合ごとには送らない。設計 §6.7）
     function flushStats() {
@@ -412,5 +443,5 @@
         if (document.visibilityState === 'hidden') flushStats();
     });
 
-    window.CloudSync = { sync, touch, flushStats, refreshStats };
+    window.CloudSync = { sync, touch, touchNazo, flushStats, refreshStats };
 })();

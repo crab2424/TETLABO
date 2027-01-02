@@ -2,6 +2,7 @@
 //
 // 進み具合（localStorage 'tetlabo_nazo'。形は public/nazo/nazo.js）の、今の持ち主の分だけを書き換えて読み直す。
 // 最初に飛んだときに元の進み具合を控え、「元に戻す」で戻す。続けて飛んでも、控えは最初のもののまま。
+// 飛んでいる間（local: true）は、アカウントへは送らず、ほかの端末の分も取り込まない。
 (async () => {
     const KEY = 'tetlabo_nazo';
     const BACKUP = 'tetlabo_nazo_dev_backup'; // { 持ち主: 元の進み具合 | null（無かった） }
@@ -27,7 +28,7 @@
 
     const jump = solved => rewrite((owners, backup, id) => {
         if (!(id in backup)) backup[id] = owners[id] || null;
-        owners[id] = { epoch: owners[id]?.epoch || 0, opened: true, solved, at: {}, hints: {}, tries: {}, unread: false, queue: [], state: null };
+        owners[id] = { local: true, epoch: owners[id]?.epoch || 0, opened: true, solved, at: {}, hints: {}, tries: {}, unread: false, queue: [], state: null };
     });
 
     const restore = () => rewrite((owners, backup, id) => {

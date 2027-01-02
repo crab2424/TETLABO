@@ -62,7 +62,7 @@ const GAME_MODES = {
     id:          'quiz',
     label:       'QUIZ',
     icon:        '❓',
-    description: '謎解きパズルモード。テト・ぷよ両対応。',
+    description: '詰めTET・詰めPUYO。決められた手順で条件を満たすモード。',
     descriptionEn: 'Puzzle challenge mode for both Tet and Puyo.',
     color:       '#f58542',
   },
@@ -396,7 +396,7 @@ const CPU_LEVELS = {
   6: { label: 'LV 6', desc: 'プロ向け', gravityLevel: 2 },
   // ★ 隠し要素（tet のみ）: 準備画面で「7」キーを押すと出現。clys 型の探索（cpu/tet/lv7）
   //   （設計 source_assets/memory/cpu/tet/lv6-phase1-search-design.md）
-  7: { label: 'LV 7', desc: '???', gravityLevel: 2 },
+  7: { label: 'LV 7', desc: '最強', gravityLevel: 2 },
   // ★ CPU TEST 専用（tet のみ・開発用の環境だけ IS_DEV_HOST）: 参考AI clys（MIT）をそのまま動かす。比較用
   //   （設計 source_assets/memory/cpu/tet/clys-port-design.md）
   8: { label: 'CLYS', desc: '参考AI clys', gravityLevel: 2 },

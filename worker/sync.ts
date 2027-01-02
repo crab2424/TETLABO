@@ -10,6 +10,8 @@
 //   stats ＝成績（STATS）。端末ごとの欄を持ち寄る形で、端末は自分の欄だけを書き換える。records と同じく
 //     rev が違えば必ず断り、端末に「今の中身＋自分の欄」で作り直させる。中身は検証しない（ランキングに
 //     使わない自己申告の数字）。設計 source_assets/memory/mode/record/stats/tetlabo-stats-design.md §6.2
+//   nazo ＝NAZO の進み具合（正解した文字列・開いたヒント）。端末が持ち寄って足すので、これも必ず断る方。
+//     中身は検証しない（worker/nazo.ts が使うたびに確かめ直す）
 // ─────────────────────────────────────────────
 
 import type { Env } from "./env";
@@ -27,9 +29,10 @@ const SECTIONS: Record<string, { strict: boolean; maxBytes: number }> = {
   gamepad: { strict: false, maxBytes: 32 * 1024 },
   records: { strict: true, maxBytes: 32 * 1024 },
   stats: { strict: true, maxBytes: 128 * 1024 },
+  nazo: { strict: true, maxBytes: 32 * 1024 },
 };
 
-type Section = "presets" | "vs_presets" | "tuning" | "display" | "binds" | "gamepad" | "records" | "stats";
+type Section = "presets" | "vs_presets" | "tuning" | "display" | "binds" | "gamepad" | "records" | "stats" | "nazo";
 
 function isSection(name: string): name is Section {
   return Object.prototype.hasOwnProperty.call(SECTIONS, name);

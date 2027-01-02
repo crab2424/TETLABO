@@ -16,6 +16,8 @@
 //                         順に見つけるものは、見えた印を k + SEEN の欄に足す
 //             stale   … 見つけた印を足した後、まだ中身を取り直せていない
 //             queue   … 送れなかった答え [{ k, a }]
+//             guest   … ゲストから移した分。アカウントのやり直しの回数が多くても、次に揃えるときに足す
+//             local   … アカウントと揃えない（開発用の章飛ばし。scripts/nazo-dev-client.js）
 //             state   … 最後に受け取った中身（起動直後・通信できないときに使う） }
 // ─────────────────────────────────────────────
 window.Nazo = (() => {
@@ -59,7 +61,7 @@ window.Nazo = (() => {
         const id = _ownerId();
         if (data.last !== id) { data.last = id; _save(); }
         const guest = data.owners.guest;
-        if (id === 'guest' || !guest || !guest.opened) return;
+        if (id === 'guest' || !guest || !guest.opened || guest.local) return;
         const o = _owner(id);
         for (const [k, list] of Object.entries(guest.solved)) {
             if ((o.solved[k] || []).length >= list.length) continue;
@@ -72,10 +74,57 @@ window.Nazo = (() => {
         o.queue = o.queue.concat(guest.queue).slice(-QUEUE_MAX);
         o.unread = o.unread || guest.unread;
         o.opened = true;
+        o.guest = { solved: guest.solved, at: guest.at, hints: guest.hints };
         o.state = null; // 合わせた後の中身はサーバーに聞き直す
         delete data.owners.guest;
         _save();
     }
+
+    // ─── 端末間の共有（config/cloud_sync.js の区分 nazo） ───────────────
+    /**
+     * アカウントにある進み具合 remote（無ければ null）を、この端末の分と合わせて取り込む。
+     * やり直した回数（epoch）が多い方が勝ち、同じなら足し合わせる（正解は足しても減らない）。
+     * @returns アカウントへ送る中身。remote と同じなら null
+     */
+    function mergeSync(uid, remote) {
+        const o = data.owners[uid];
+        if (o?.local) return null;
+        const mine = o ? { epoch: o.epoch, opened: !!o.opened, solved: o.solved, at: o.at, hints: o.hints } : null;
+        const r = remote && Number.isInteger(remote.epoch) ? { epoch: remote.epoch, opened: !!remote.opened, solved: remote.solved || {}, at: remote.at || {}, hints: remote.hints || {} } : null;
+        if (!r) return mine && (mine.opened || mine.epoch) ? mine : null;
+        const guest = o?.guest;
+        if (o) delete o.guest;
+        const all = !mine || r.epoch > mine.epoch ? (guest ? _union({ opened: true, ...guest }, r) : r) : mine.epoch > r.epoch ? mine : _union(mine, r);
+        if (JSON.stringify(all) !== JSON.stringify(mine)) _takeSync(uid, all, !mine || all.epoch > mine.epoch);
+        return JSON.stringify(all) === JSON.stringify(r) ? null : all;
+    }
+
+    // 長さが同じなら r を残す（両方の端末が自分の分を送り合って終わらない、ということが無いように）
+    function _union(mine, r) {
+        const all = { epoch: r.epoch, opened: r.opened || mine.opened, solved: { ...r.solved }, at: { ...r.at, ...mine.at, ...r.at }, hints: { ...r.hints } };
+        for (const [k, list] of Object.entries(mine.solved)) {
+            const have = all.solved[k] || [];
+            if (k.endsWith(SEEN)) all.solved[k] = [...new Set([...have, ...list])];
+            else if (list.length > have.length) all.solved[k] = list;
+        }
+        for (const [k, list] of Object.entries(mine.hints)) {
+            const have = all.hints[k] || [];
+            all.hints[k] = Array.from({ length: Math.max(have.length, list.length) }, (_, i) => have[i] || list[i] || null);
+        }
+        return all;
+    }
+
+    function _takeSync(uid, all, restarted) {
+        const o = _owner(uid);
+        Object.assign(o, structuredClone(all), { stale: true });
+        if (restarted) Object.assign(o, { state: null, tries: {}, queue: [], unread: false });
+        _save();
+        if (o !== _owner()) return;
+        if (o.opened) _flushQueue(); // 合わせた後の中身を取り直す
+        else _publish();
+    }
+
+    const _touchSync = () => window.CloudSync?.touchNazo();
 
     // ─── 通信 ────────────────────────────────────
     async function _post(action, body) {
@@ -146,6 +195,7 @@ window.Nazo = (() => {
                 o.solved[res.k] = (o.solved[res.k] || []).slice(0, res.step).concat(a);
                 if (res.solved) o.at[res.k] = Date.now();
                 _apply(o, res.state);
+                _touchSync();
             } else if (res.counted) {
                 const t = ((o.tries ||= {})[res.k] ||= { n: 0 });
                 t.n++;
@@ -165,7 +215,7 @@ window.Nazo = (() => {
         if (list[n - 1]) return { text: list[n - 1] };
         try {
             const res = await _post('hint', { answers: o.solved, k, n });
-            if (res.text) { list[n - 1] = res.text; _save(); }
+            if (res.text) { list[n - 1] = res.text; _save(); _touchSync(); }
             return res;
         } catch (e) {
             console.warn(e);
@@ -378,6 +428,7 @@ window.Nazo = (() => {
             o.solved[k + SEEN] = (o.solved[k + SEEN] || []).concat(mark);
             o.stale = true;
             _save();
+            _touchSync();
             window.NazoPage?.render();
             _flushQueue();
         }
@@ -584,6 +635,7 @@ window.Nazo = (() => {
         const o = _owner();
         Object.assign(o, { epoch: o.epoch + 1, opened: false, solved: {}, at: {}, hints: {}, unread: false, queue: [], state: null, stale: false, tries: {} });
         _save();
+        _touchSync();
         _publish();
     }
 
@@ -593,7 +645,7 @@ window.Nazo = (() => {
     }
 
     return {
-        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate, hasSeen, play,
+        boot, onMenu, onSwitchPage, refresh, submit, hint, reset, renderRuns, decorate, hasSeen, play, mergeSync,
         get state() { return closed ? null : _owner().state; },
         get closed() { return closed; },
         solvedWith: (k, step = -1) => (_owner().solved[k] || []).at(step) || '', // step … 何段目の答えか（-1 = 最後）
