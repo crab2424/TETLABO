@@ -24,6 +24,8 @@
  *   - Webフォント（Orbitron。演出・ラベルで使う）
  */
 
+import { needsWarmup, warmUpDrawing } from "./warmup";
+
 export interface PreloadStep {
   label: string;
   run: () => Promise<void>;
@@ -144,7 +146,9 @@ export async function preloadBattleAssets(options: PreloadOptions = {}): Promise
   steps.push({ label: "フォント", run: whenFontsReady });
   if (options.extraSteps) steps.push(...options.extraSteps);
 
-  const total = steps.length;
+  // 最後に、読み込んだ画像と演出を見えない濃さで一度描いておく（battle/warmup.ts）
+  const warm = needsWarmup(rules);
+  const total = steps.length + (warm ? 1 : 0);
   let done = 0;
   options.onProgress?.(0, total, "");
 
@@ -156,4 +160,9 @@ export async function preloadBattleAssets(options: PreloadOptions = {}): Promise
       }),
     ),
   );
+  if (warm) {
+    await withTimeout(warmUpDrawing(rules), timeoutMs, "演出");
+    done += 1;
+    options.onProgress?.(done, total, "演出");
+  }
 }

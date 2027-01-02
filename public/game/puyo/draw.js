@@ -221,21 +221,7 @@ Object.assign(PuyoGame.prototype, {
 
         const cs = PConfig.cellSize;
 
-        const deadX = 2 * cs;
-        const deadY = 0 * cs;
-
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 80, 80, 0.7)';
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        const pad = 6;
-        ctx.moveTo(deadX + pad, deadY + pad);
-        ctx.lineTo(deadX + cs - pad, deadY + cs - pad);
-        ctx.moveTo(deadX + cs - pad, deadY + pad);
-        ctx.lineTo(deadX + pad, deadY + cs - pad);
-        ctx.stroke();
-        ctx.restore();
+        this._drawDeadMark(ctx, cs);
 
         let ghostEraseInfo = null;
         if (this._gs === 'falling') {
@@ -371,27 +357,49 @@ Object.assign(PuyoGame.prototype, {
         }
 
         // ★ ALL CLEAR 永続表示
-        if (this.isAllClear) {
-            ctx.save();
-            // 時間経過でアルファ値を少し揺らす (0.85 〜 1.0)
-            const alpha = 0.85 + 0.15 * Math.sin(this._animMs / 150);
-            ctx.globalAlpha = alpha;
-            ctx.font = 'bold 26px "Orbitron", monospace';
-            ctx.fillStyle = '#ffea00';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.shadowColor = 'rgba(255,234,0,1)';
-            ctx.shadowBlur = 15;
-
-            // 少しだけ黒縁をつけて見やすくする
-            ctx.strokeStyle = '#000';
-            ctx.lineWidth = 4;
-            ctx.strokeText('ALL CLEAR', W / 2, H / 3);
-            ctx.fillText('ALL CLEAR', W / 2, H / 3);
-            ctx.restore();
-        }
+        if (this.isAllClear) this._drawAllClear(ctx, W, H);
 
         this._renderNext();
+    },
+
+    // 窒息点の ×。ロード画面の事前描画（src/battle/warmup.ts）からも呼ぶ
+    _drawDeadMark(ctx, cs) {
+        const deadX = 2 * cs;
+        const deadY = 0 * cs;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 80, 80, 0.7)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        const pad = 6;
+        ctx.moveTo(deadX + pad, deadY + pad);
+        ctx.lineTo(deadX + cs - pad, deadY + cs - pad);
+        ctx.moveTo(deadX + cs - pad, deadY + pad);
+        ctx.lineTo(deadX + pad, deadY + cs - pad);
+        ctx.stroke();
+        ctx.restore();
+    },
+
+    // ロード画面の事前描画（src/battle/warmup.ts）からも呼ぶ
+    _drawAllClear(ctx, W, H) {
+        ctx.save();
+        // 時間経過でアルファ値を少し揺らす (0.85 〜 1.0)
+        const alpha = 0.85 + 0.15 * Math.sin(this._animMs / 150);
+        ctx.globalAlpha = alpha;
+        ctx.font = 'bold 26px "Orbitron", monospace';
+        ctx.fillStyle = '#ffea00';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(255,234,0,1)';
+        ctx.shadowBlur = 15;
+
+        // 少しだけ黒縁をつけて見やすくする
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 4;
+        ctx.strokeText('ALL CLEAR', W / 2, H / 3);
+        ctx.fillText('ALL CLEAR', W / 2, H / 3);
+        ctx.restore();
     },
 
     /**
